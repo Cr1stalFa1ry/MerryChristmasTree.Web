@@ -38,8 +38,9 @@
             // Mouse hover hit-testing inside the terminal
             canvas.addEventListener('mousemove', (e) => {
                 if (!dotNetRef) return;
-                const col = Math.floor(e.clientX / cellW);
-                const row = Math.floor(e.clientY / cellH);
+                const rect = canvas.getBoundingClientRect();
+                const col = Math.floor((e.clientX - rect.left) / cellW);
+                const row = Math.floor((e.clientY - rect.top) / cellH);
                 try {
                     const isHovering = dotNetRef.invokeMethod('OnCanvasHover', col, row);
                     canvas.style.cursor = isHovering ? 'pointer' : 'default';
@@ -68,27 +69,43 @@
                     return;
                 }
 
-                const col = Math.floor(e.clientX / cellW);
-                const row = Math.floor(e.clientY / cellH);
+                const rect = canvas.getBoundingClientRect();
+                const col = Math.floor((e.clientX - rect.left) / cellW);
+                const row = Math.floor((e.clientY - rect.top) / cellH);
 
                 try {
                     const action = dotNetRef.invokeMethod('OnCanvasClick', col, row);
                     if (action === 'music') {
                         const muted = this.toggleMute();
                         dotNetRef.invokeMethod('SyncAudioMuted', muted);
-                    } else {
-                        if (!isAudioPlaying && !isMuted) {
-                            this.playAudio();
-                        }
-                        if (action === 'crt') {
-                            const crt = this.toggleCrt();
-                            dotNetRef.invokeMethod('SyncCrtState', crt);
-                        } else if (action === 'fullscreen') {
-                            this.toggleFullscreen();
-                        }
+                    } else if (action === 'crt') {
+                        const crt = this.toggleCrt();
+                        dotNetRef.invokeMethod('SyncCrtState', crt);
+                    } else if (action === 'fullscreen') {
+                        dotNetRef.invokeMethodAsync('ToggleTreeWindowedFromCanvas');
+                    } else if (action === 'wish_open') {
+                        dotNetRef.invokeMethodAsync('OpenWishesFromCanvas');
+                    } else if (action === 'wish_close') {
+                        dotNetRef.invokeMethodAsync('DismissWishFromCanvas');
+                    } else if (action === 'session_close') {
+                        dotNetRef.invokeMethodAsync('CloseSessionFromCanvas');
+                    } else if (action === 'tree_minimize') {
+                        dotNetRef.invokeMethodAsync('MinimizeFromCanvas');
                     }
                 } catch (err) {
                     console.error("Click handling error:", err);
+                }
+            });
+
+            // Global keyboard listener so shortcuts & Enter work even if #main-container doesn't have focus
+            document.addEventListener('keydown', (e) => {
+                if (e.ctrlKey || e.metaKey || e.altKey) return;
+                const tag = e.target && e.target.tagName;
+                if ((tag === 'INPUT' || tag === 'TEXTAREA') && e.code !== 'Escape') {
+                    return;
+                }
+                if (dotNetRef) {
+                    dotNetRef.invokeMethodAsync('OnGlobalKeyDown', e.code || '', e.key || '');
                 }
             });
 
@@ -106,43 +123,15 @@
             isRunning = true;
             lastTime = performance.now();
             requestAnimationFrame((t) => this.loop(t));
-
-            // Try immediate autoplay (succeeds if browser policy or prior interaction allows it)
-            this.playAudio();
-
-            // Setup audio on first valid user gesture (keyboard/touch/click)
-            const startAudioOnGesture = (e) => {
-                // Let HandleKeyDown -> toggleMute handle 'M' so it doesn't race and mute on first press
-                if (e && e.type === 'keydown' && e.key && e.key.toLowerCase() === 'm') {
-                    return;
-                }
-                if (isAudioPlaying || isMuted || !audio) {
-                    return;
-                }
-                audio.muted = false;
-                const p = audio.play();
-                if (p !== undefined) {
-                    p.then(() => {
-                        isAudioPlaying = true;
-                        window.removeEventListener('click', startAudioOnGesture);
-                        window.removeEventListener('keydown', startAudioOnGesture);
-                        window.removeEventListener('touchstart', startAudioOnGesture);
-                    }).catch(() => {
-                        // Non-activation key (e.g. Shift/Cmd/Tab) or blocked: keep listeners attached
-                        isAudioPlaying = false;
-                    });
-                }
-            };
-            window.addEventListener('click', startAudioOnGesture);
-            window.addEventListener('keydown', startAudioOnGesture);
-            window.addEventListener('touchstart', startAudioOnGesture);
         },
 
         resize: function () {
             if (!canvas) return;
 
-            const windowW = window.innerWidth;
-            const windowH = window.innerHeight;
+            const parent = canvas.parentElement;
+            const rect = parent ? parent.getBoundingClientRect() : null;
+            const windowW = (rect && rect.width > 50) ? rect.width : window.innerWidth;
+            const windowH = (rect && rect.height > 50) ? rect.height : window.innerHeight;
 
             dpr = Math.min(window.devicePixelRatio || 1, 2);
 
@@ -158,8 +147,8 @@
             canvas.width = Math.round(windowW * dpr);
             canvas.height = Math.round(windowH * dpr);
 
-            canvas.style.width = '100vw';
-            canvas.style.height = '100vh';
+            canvas.style.width = `${windowW}px`;
+            canvas.style.height = `${windowH}px`;
         },
 
         loop: function (timestamp) {
@@ -309,6 +298,75 @@
                 if (document.exitFullscreen) {
                     document.exitFullscreen().catch(() => {});
                 }
+            }
+        },
+
+        focusElement: function (el) {
+            if (el) {
+                setTimeout(() => el.focus(), 20);
+            }
+        },
+
+        focusContainer: function () {
+            const container = document.getElementById('main-container');
+            if (container) container.focus();
+        },
+
+        saveWish: function (wishText) {
+            try {
+                localStorage.setItem('mct_new_year_wish', wishText || '');
+            } catch { }
+        },
+
+        loadWish: function () {
+            try {
+                return localStorage.getItem('mct_new_year_wish') || '';
+            } catch {
+                return '';
+            }
+        },
+
+        enableWindowDrag: function (windowEl) {
+            if (!windowEl || windowEl.dataset.dragInit) return;
+            windowEl.dataset.dragInit = '1';
+
+            let isDragging = false;
+            let startX = 0;
+            let startY = 0;
+            let offsetX = 0;
+            let offsetY = 0;
+
+            const titlebar = windowEl.querySelector('.console-titlebar');
+            if (!titlebar) return;
+
+            titlebar.addEventListener('pointerdown', (e) => {
+                if (e.target && e.target.closest && e.target.closest('.console-dot')) return;
+                if (windowEl.classList.contains('maximized')) return;
+                if (windowEl.classList.contains('app-container') && !windowEl.classList.contains('windowed')) return;
+                isDragging = true;
+                startX = e.clientX - offsetX;
+                startY = e.clientY - offsetY;
+                titlebar.setPointerCapture(e.pointerId);
+            });
+
+            titlebar.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                offsetX = e.clientX - startX;
+                offsetY = e.clientY - startY;
+                windowEl.style.setProperty('--drag-x', `${offsetX}px`);
+                windowEl.style.setProperty('--drag-y', `${offsetY}px`);
+                windowEl.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+            });
+
+            const endDrag = () => { isDragging = false; };
+            titlebar.addEventListener('pointerup', endDrag);
+            titlebar.addEventListener('pointercancel', endDrag);
+        },
+
+        clearCanvas: function () {
+            if (ctx && canvas) {
+                ctx.fillStyle = '#030509';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
             }
         }
     };

@@ -69,7 +69,10 @@ public sealed class SnowSimulation
                 float flakeZ = f.Depth switch { 0 => -5f, 1 => -0.5f, _ => 3.0f };
                 int idx = iy * width + ix;
 
-                if (flakeZ >= buffer.Depths[idx])
+                float depthAtCell = buffer.Depths[idx];
+                if (flakeZ >= depthAtCell &&
+                    depthAtCell != MerryChristmasTree.Rendering.BannerRenderer.MessageDepth &&
+                    depthAtCell != MerryChristmasTree.Rendering.BannerRenderer.StarDepth)
                 {
                     char glyph = GetFlakeGlyph(f.Depth, f.Y, f.WindPhase);
                     int brightness = f.Depth switch { 0 => 95, 1 => 165, _ => 245 };

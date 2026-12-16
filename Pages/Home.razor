@@ -5,70 +5,221 @@
 
 <PageTitle>🎄 Merry Christmas Tree</PageTitle>
 
-<div class="app-container @(_isCrtActive ? "crt-active" : "")"
-     @onkeydown="HandleKeyDown"
+@if (_isSessionClosed || (_isConsoleIntroActive && !_isFadingOut) || _isWishesTerminalOpen || _isTreeMinimized || _isTreeWindowed)
+{
+    <div class="desktop-screen" @onclick="ClearDesktopSelection">
+        <div class="desktop-menubar">
+            <div class="desktop-menubar-left">
+                <span class="desktop-menubar-brand">❄ NorthPole OS</span>
+                <span>Desktop</span>
+                <span>2027</span>
+            </div>
+            <div>@DateTime.Now.ToString("ddd HH:mm")</div>
+        </div>
+
+        <div class="desktop-area">
+            <div class="desktop-icons">
+                <button type="button"
+                        class="desktop-icon @(_selectedDesktopIcon == "wishes" ? "selected" : "")"
+                        @onclick='() => SelectDesktopIcon("wishes")'
+                        @onclick:stopPropagation="true"
+                        @ondblclick="ToggleDesktopWishNote">
+                    <span class="desktop-icon-glyph">📜</span>
+                    <span class="desktop-icon-label">wishes_2027.txt</span>
+                </button>
+
+                <button type="button"
+                        class="desktop-icon @(_selectedDesktopIcon == "shell" ? "selected" : "")"
+                        @onclick='() => SelectDesktopIcon("shell")'
+                        @onclick:stopPropagation="true"
+                        @ondblclick="LaunchOrRestoreShellAsync">
+                    <span class="desktop-icon-glyph">&gt;_</span>
+                    <span class="desktop-icon-label">northpole-shell</span>
+                </button>
+            </div>
+
+            @if (_showDesktopWishNote)
+            {
+                <div class="desktop-note" @onclick:stopPropagation="true">
+                    <div class="desktop-note-header">
+                        <span>📜 wishes_2027.txt</span>
+                        <button type="button" class="wish-offer-close" @onclick="ToggleDesktopWishNote">×</button>
+                    </div>
+                    <div>
+                        @(string.IsNullOrWhiteSpace(_engine.State.CustomWish)
+                            ? "Пока пожеланий нет. Запустите northpole-shell и нажмите на звезду или [W]!"
+                            : _engine.State.CustomWish)
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (_isConsoleMinimized || _isWishesMinimized || _isTreeMinimized)
+        {
+            <div class="desktop-minimized-bar" @onclick:stopPropagation="true">
+                @if (_isConsoleMinimized)
+                {
+                    <button type="button" class="minimized-pill" @onclick="RestoreConsoleFromMinimizeAsync">
+                        <span>&gt;_</span><span>northpole-shell — bash</span>
+                    </button>
+                }
+                @if (_isWishesMinimized)
+                {
+                    <button type="button" class="minimized-pill" @onclick="RestoreWishesFromMinimizeAsync">
+                        <span>&gt;_</span><span>northpole-shell — wishes</span>
+                    </button>
+                }
+                @if (_isTreeMinimized)
+                {
+                    <button type="button" class="minimized-pill" @onclick="RestoreTreeFromMinimize">
+                        <span>🎄</span><span>MerryChristmasTree</span>
+                    </button>
+                }
+            </div>
+        }
+    </div>
+}
+
+<div class="app-container @(_isCrtActive ? "crt-active" : "") @(_isTreeWindowed ? "windowed" : "") @((!_isTreeRenderEnabled || _isTreeMinimized || _isSessionClosed) ? "hidden" : "")"
      tabindex="0"
      autofocus
+     @ref="_mainContainerRef"
      id="main-container">
 
-    <!-- Canvas fills 100% of the browser window area -->
-    <canvas id="treeCanvas" @ref="_canvasRef"></canvas>
-
-    @if (_isConsoleIntroActive)
+    @if (_isTreeWindowed && !_isConsoleIntroActive && !_isWishesTerminalOpen && !_isSessionClosed && !_isTreeMinimized)
     {
-        <div class="console-intro @(_isFadingOut ? "fading-out" : "")" @onclick="SkipConsoleIntroAsync">
-            <div class="console-window">
-                <div class="console-titlebar">
-                    <div class="console-dots">
-                        <span class="console-dot red"></span>
-                        <span class="console-dot yellow"></span>
-                        <span class="console-dot green"></span>
-                    </div>
-                    <span>northpole-shell — bash</span>
-                    <span></span>
-                </div>
-                <div class="console-body">
-                    <div>
-                        <div class="console-prompt-line">
-                            <span class="console-user">santa@northpole</span><span>:</span><span class="console-path">~/tree</span><span>$</span>
-                            <span class="console-cmd">@_typedCommand</span>@if (!_commandSubmitted) {<span class="console-cursor"></span>}
-                        </div>
-
-                        @if (_commandSubmitted)
-                        {
-                            <div class="console-output">
-                                <div><span class="console-ok">[OK]</span> Initializing festive ASCII renderer...</div>
-                                @if (_showSecondLog)
-                                {
-                                    <div><span class="console-ok">[OK]</span> Starting MerryChristmasTree.Web...</div>
-                                }
-                            </div>
-                        }
-
-                        @if (_waitingForLaunchGesture)
-                        {
-                            <div class="console-ready-prompt">
-                                &gt; Press [ENTER] <span class="console-cursor"></span>
-                            </div>
-                        }
-                    </div>
-                </div>
+        <div class="console-titlebar" @onclick:stopPropagation="true">
+            <div class="console-dots">
+                <button type="button" class="console-dot red" title="Закрыть" @onclick="CloseSessionAsync" @onclick:stopPropagation="true"></button>
+                <button type="button" class="console-dot yellow" title="Свернуть" @onclick="MinimizeFromCanvas" @onclick:stopPropagation="true"></button>
+                <button type="button" class="console-dot green" title="Развернуть / Восстановить" @onclick="ToggleTreeWindowedFromCanvas" @onclick:stopPropagation="true"></button>
             </div>
+            <span>MerryChristmasTree — northpole-shell</span>
+            <span></span>
         </div>
     }
 
-    <!-- Hidden native audio element -->
-    <audio id="bg-audio" loop src="Wham_Last_Christmas.mp3" preload="auto" @ref="_audioRef"></audio>
+    <!-- Canvas fills the container area -->
+    <div class="tree-canvas-wrap">
+        <canvas id="treeCanvas" @ref="_canvasRef"></canvas>
+    </div>
 </div>
+
+@if (_isConsoleIntroActive && !_isConsoleMinimized && !_isSessionClosed)
+{
+    <div class="console-intro @(_isFadingOut ? "fading-out" : "")">
+        <div class="console-window @(_isConsoleMaximized ? "maximized" : "")" @ref="_introWindowRef" @onclick="OnIntroWindowClickAsync">
+            <div class="console-titlebar" @onclick:stopPropagation="true">
+                <div class="console-dots">
+                    <button type="button" class="console-dot red" title="Закрыть" @onclick="CloseSessionAsync" @onclick:stopPropagation="true"></button>
+                    <button type="button" class="console-dot yellow" title="Свернуть" @onclick="ToggleConsoleMinimize" @onclick:stopPropagation="true"></button>
+                    <button type="button" class="console-dot green" title="Развернуть / Восстановить" @onclick="ToggleConsoleMaximize" @onclick:stopPropagation="true"></button>
+                </div>
+                <span>northpole-shell — bash</span>
+                <span></span>
+            </div>
+            <div class="console-body">
+                <div>
+                    <div class="console-prompt-line">
+                        <span class="console-user">santa@northpole</span><span>:</span><span class="console-path">~/tree</span><span>$</span>
+                        <span class="console-cmd">@_typedCommand</span>@if (!_commandSubmitted) {<span class="console-cursor"></span>}
+                    </div>
+
+                    @if (_commandSubmitted)
+                    {
+                        <div class="console-output">
+                            <div><span class="console-ok">[OK]</span> Initializing festive ASCII renderer...</div>
+                            @if (_showSecondLog)
+                            {
+                                <div><span class="console-ok">[OK]</span> Starting MerryChristmasTree.Web...</div>
+                            }
+                        </div>
+                    }
+
+                    @if (_waitingForLaunchGesture)
+                    {
+                        <div class="console-ready-prompt">
+                            &gt; Press [ENTER] <span class="console-cursor"></span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_isWishesTerminalOpen && !_isWishesMinimized && !_isSessionClosed)
+{
+    <div class="console-intro">
+        <div class="console-window @(_isWishesMaximized ? "maximized" : "")" @ref="_wishesWindowRef">
+            <div class="console-titlebar" @onclick:stopPropagation="true">
+                <div class="console-dots">
+                    <button type="button" class="console-dot red" title="Закрыть" @onclick="CloseWishesTerminalAsync" @onclick:stopPropagation="true"></button>
+                    <button type="button" class="console-dot yellow" title="Свернуть" @onclick="ToggleWishesMinimize" @onclick:stopPropagation="true"></button>
+                    <button type="button" class="console-dot green" title="Развернуть / Восстановить" @onclick="ToggleWishesMaximize" @onclick:stopPropagation="true"></button>
+                </div>
+                <span>northpole-shell — wishes</span>
+                <span></span>
+            </div>
+            <div class="console-body">
+                <div>
+                    <div class="console-prompt-line">
+                        <span class="console-user">santa@northpole</span><span>:</span><span class="console-path">~/wishes</span><span>$</span>
+                        <span class="console-cmd">nano new_year_wishes.txt</span>
+                    </div>
+
+                    <div class="console-output">
+                        <div><span class="console-ok">[INFO]</span> Напишите ваше новогоднее пожелание — его пронесёт Дед Мороз на санях!</div>
+                    </div>
+
+                    @if (!_wishSubmitted)
+                    {
+                        <form @onsubmit="SubmitWishAsync" @onsubmit:preventDefault>
+                            <div class="wish-input-row">
+                                <span class="console-user">&gt;</span>
+                                <input class="wish-input"
+                                       type="text"
+                                       maxlength="80"
+                                       placeholder="Счастья, здоровья и новых побед в Новом году..."
+                                       @bind="_wishInputText"
+                                       @bind:event="oninput"
+                                       @ref="_wishInputRef" />
+                            </div>
+                            <div class="wish-actions">
+                                <button type="submit" class="wish-btn">[Enter] Сохранить</button>
+                                <button type="button" class="wish-btn secondary" @onclick="CloseWishesTerminalAsync">[ESC] Отмена</button>
+                            </div>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="console-output">
+                            <div><span class="console-ok">[OK]</span> Пожелание сохранено: "@_engine.State.CustomWish"</div>
+                            <div><span class="console-ok">[OK]</span> Дед Мороз уже вылетел на санях... <span class="console-cursor"></span></div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Hidden native audio element -->
+<audio id="bg-audio" loop src="Wham_Last_Christmas.mp3" preload="auto" @ref="_audioRef"></audio>
 
 @code {
     private const string IntroCommand = "run christmas";
 
+    private ElementReference _mainContainerRef;
     private ElementReference _canvasRef;
     private ElementReference _audioRef;
+    private ElementReference _wishInputRef;
+    private ElementReference _introWindowRef;
+    private ElementReference _wishesWindowRef;
     private DotNetObjectReference<Home>? _dotNetRef;
     private readonly TreeEngine _engine = new();
     private CancellationTokenSource? _introCts;
+    private CancellationTokenSource? _wishOfferCts;
 
     private bool _isCrtActive = false;
     private bool _isConsoleIntroActive = true;
@@ -78,6 +229,20 @@
     private bool _showSecondLog = false;
     private bool _waitingForLaunchGesture = false;
     private string _typedCommand = "";
+
+    private bool _wishOfferScheduled = false;
+    private bool _isWishesTerminalOpen = false;
+    private bool _isConsoleMinimized = false;
+    private bool _isWishesMinimized = false;
+    private bool _isTreeMinimized = false;
+    private bool _isTreeWindowed = false;
+    private bool _isConsoleMaximized = true;
+    private bool _isWishesMaximized = true;
+    private bool _isSessionClosed = false;
+    private bool _showDesktopWishNote = false;
+    private string? _selectedDesktopIcon;
+    private bool _wishSubmitted = false;
+    private string _wishInputText = "";
 
     protected override void OnInitialized()
     {
@@ -95,8 +260,29 @@
                 _audioRef,
                 _dotNetRef);
 
+            string savedWish = await JS.InvokeAsync<string>("treeTerminal.loadWish");
+            if (!string.IsNullOrWhiteSpace(savedWish))
+            {
+                _engine.SetCustomWish(savedWish, alreadyLanded: true);
+                _wishInputText = savedWish;
+            }
+
             _introCts = new CancellationTokenSource();
             _ = RunConsoleIntroAsync(_introCts.Token);
+        }
+
+        if (_isConsoleIntroActive && !_isConsoleMinimized && !_isSessionClosed)
+        {
+            await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _introWindowRef);
+        }
+        if (_isWishesTerminalOpen && !_isWishesMinimized && !_isSessionClosed)
+        {
+            await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _wishesWindowRef);
+        }
+        if (_isTreeWindowed && !_isTreeMinimized && !_isSessionClosed)
+        {
+            await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _mainContainerRef);
+            await JS.InvokeVoidAsync("treeTerminal.resize");
         }
     }
 
@@ -123,16 +309,8 @@
 
             await Task.Delay(500, ct);
 
-            bool audioStarted = await JS.InvokeAsync<bool>("treeTerminal.tryAutoPlay");
-            if (audioStarted)
-            {
-                await FinishConsoleIntroAsync(ct);
-            }
-            else
-            {
-                _waitingForLaunchGesture = true;
-                StateHasChanged();
-            }
+            _waitingForLaunchGesture = true;
+            StateHasChanged();
         }
         catch (TaskCanceledException)
         {
@@ -148,6 +326,8 @@
         _isTreeRenderEnabled = true;
         _isFadingOut = true;
         StateHasChanged();
+        await Task.Yield();
+        await JS.InvokeVoidAsync("treeTerminal.resize");
 
         try
         {
@@ -161,6 +341,7 @@
         _isConsoleIntroActive = false;
         _isFadingOut = false;
         StateHasChanged();
+        StartWishOfferTimer();
     }
 
     private async Task SkipConsoleIntroAsync()
@@ -175,7 +356,226 @@
         _waitingForLaunchGesture = false;
         StateHasChanged();
 
+        await Task.Yield();
+        await JS.InvokeVoidAsync("treeTerminal.resize");
         await JS.InvokeVoidAsync("treeTerminal.playAudio");
+        StartWishOfferTimer();
+    }
+
+    private void StartWishOfferTimer()
+    {
+        if (_wishOfferScheduled) return;
+        _wishOfferScheduled = true;
+        _wishOfferCts = new CancellationTokenSource();
+        _ = WaitAndShowWishOfferAsync(_wishOfferCts.Token);
+    }
+
+    private async Task WaitAndShowWishOfferAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(7000, ct);
+            if (!_isWishesTerminalOpen)
+            {
+                _engine.State.ShowWishOffer = true;
+            }
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public void DismissWishFromCanvas()
+    {
+        _engine.State.ShowWishOffer = false;
+    }
+
+    [JSInvokable]
+    public async Task OpenWishesFromCanvas()
+    {
+        await OpenWishesTerminalAsync();
+    }
+
+    [JSInvokable]
+    public async Task CloseSessionFromCanvas()
+    {
+        await CloseSessionAsync();
+    }
+
+    [JSInvokable]
+    public void MinimizeFromCanvas()
+    {
+        _isTreeMinimized = true;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task ToggleTreeWindowedFromCanvas()
+    {
+        _isTreeWindowed = !_isTreeWindowed;
+        _engine.State.IsTreeWindowed = _isTreeWindowed;
+        StateHasChanged();
+        await Task.Yield();
+        await JS.InvokeVoidAsync("treeTerminal.resize");
+    }
+
+    private void SelectDesktopIcon(string icon)
+    {
+        _selectedDesktopIcon = icon;
+    }
+
+    private void ClearDesktopSelection()
+    {
+        _selectedDesktopIcon = null;
+    }
+
+    private async Task LaunchOrRestoreShellAsync()
+    {
+        if (_isTreeMinimized)
+        {
+            RestoreTreeFromMinimize();
+            return;
+        }
+        if (_isConsoleMinimized)
+        {
+            await RestoreConsoleFromMinimizeAsync();
+            return;
+        }
+        await ReenterSiteAsync();
+    }
+
+    private async Task OnIntroWindowClickAsync()
+    {
+        await SkipConsoleIntroAsync();
+    }
+
+    private void ToggleConsoleMinimize()
+    {
+        _isConsoleMinimized = !_isConsoleMinimized;
+    }
+
+    private void ToggleConsoleMaximize()
+    {
+        _isConsoleMaximized = !_isConsoleMaximized;
+    }
+
+    private async Task RestoreConsoleFromMinimizeAsync()
+    {
+        _isConsoleMinimized = false;
+        StateHasChanged();
+        await Task.Yield();
+    }
+
+    private void ToggleWishesMinimize()
+    {
+        _isWishesMinimized = !_isWishesMinimized;
+    }
+
+    private void ToggleWishesMaximize()
+    {
+        _isWishesMaximized = !_isWishesMaximized;
+    }
+
+    private async Task RestoreWishesFromMinimizeAsync()
+    {
+        _isWishesMinimized = false;
+        StateHasChanged();
+        await JS.InvokeVoidAsync("treeTerminal.focusElement", _wishInputRef);
+    }
+
+    private void RestoreTreeFromMinimize()
+    {
+        _isTreeMinimized = false;
+        StateHasChanged();
+    }
+
+    private void ToggleDesktopWishNote()
+    {
+        _showDesktopWishNote = !_showDesktopWishNote;
+    }
+
+    private async Task CloseSessionAsync()
+    {
+        _introCts?.Cancel();
+        _wishOfferCts?.Cancel();
+        _isTreeRenderEnabled = false;
+        _isWishesTerminalOpen = false;
+        _isConsoleIntroActive = false;
+        _isConsoleMinimized = false;
+        _isWishesMinimized = false;
+        _isTreeMinimized = false;
+        _isTreeWindowed = false;
+        _engine.State.IsTreeWindowed = false;
+        _isSessionClosed = true;
+        StateHasChanged();
+        await JS.InvokeVoidAsync("treeTerminal.pauseAudio");
+        await JS.InvokeVoidAsync("treeTerminal.clearCanvas");
+    }
+
+    private async Task ReenterSiteAsync()
+    {
+        _isSessionClosed = false;
+        _isConsoleIntroActive = true;
+        _isTreeRenderEnabled = false;
+        _isFadingOut = false;
+        _isConsoleMinimized = false;
+        _isTreeMinimized = false;
+        _isTreeWindowed = false;
+        _engine.State.IsTreeWindowed = false;
+        _isConsoleMaximized = true;
+        _commandSubmitted = false;
+        _showSecondLog = false;
+        _waitingForLaunchGesture = false;
+        _typedCommand = "";
+        _wishOfferScheduled = false;
+        _engine.State.ShowWishOffer = false;
+        _engine.Initialize(TreeEngine.DefaultWidth, TreeEngine.DefaultHeight);
+        StateHasChanged();
+
+        _introCts?.Dispose();
+        _introCts = new CancellationTokenSource();
+        await RunConsoleIntroAsync(_introCts.Token);
+    }
+
+    private async Task OpenWishesTerminalAsync()
+    {
+        _engine.State.ShowWishOffer = false;
+        _isWishesMinimized = false;
+        _wishSubmitted = false;
+        _isWishesTerminalOpen = true;
+        StateHasChanged();
+        await JS.InvokeVoidAsync("treeTerminal.focusElement", _wishInputRef);
+    }
+
+    private async Task CloseWishesTerminalAsync()
+    {
+        _isWishesTerminalOpen = false;
+        _isWishesMinimized = false;
+        _wishSubmitted = false;
+        // Keep the star appearing after leaving or closing a wish
+        _engine.State.ShowWishOffer = true;
+        StateHasChanged();
+        await JS.InvokeVoidAsync("treeTerminal.focusContainer");
+    }
+
+    private async Task SubmitWishAsync()
+    {
+        string trimmed = _wishInputText.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            await CloseWishesTerminalAsync();
+            return;
+        }
+
+        _engine.SetCustomWish(trimmed, alreadyLanded: false);
+        await JS.InvokeVoidAsync("treeTerminal.saveWish", trimmed);
+
+        _wishSubmitted = true;
+        StateHasChanged();
+
+        await Task.Delay(1100);
+        await CloseWishesTerminalAsync();
     }
 
     [JSInvokable]
@@ -231,39 +631,104 @@
         await JS.InvokeVoidAsync("treeTerminal.toggleFullscreen");
     }
 
-    private async Task HandleKeyDown(KeyboardEventArgs e)
+    [JSInvokable]
+    public async Task OnGlobalKeyDown(string code, string key)
     {
-        if (_isConsoleIntroActive && (_waitingForLaunchGesture || e.Key is "Enter" or " "))
+        if (_isSessionClosed)
         {
-            await SkipConsoleIntroAsync();
+            if (code is "Enter" or "NumpadEnter")
+            {
+                await ReenterSiteAsync();
+            }
             return;
         }
 
-        switch (e.Key.ToLowerInvariant())
+        if (_isTreeMinimized || _isConsoleMinimized)
         {
-            case " ":
+            if (code is "Enter" or "NumpadEnter")
+            {
+                if (_selectedDesktopIcon == "wishes")
+                {
+                    ToggleDesktopWishNote();
+                    StateHasChanged();
+                }
+                else
+                {
+                    await LaunchOrRestoreShellAsync();
+                }
+            }
+            return;
+        }
+
+        if (_isWishesTerminalOpen)
+        {
+            if (code == "Escape" || key == "Escape")
+            {
+                await CloseWishesTerminalAsync();
+            }
+            return;
+        }
+
+        if (_isConsoleIntroActive)
+        {
+            if (_waitingForLaunchGesture || code is "Enter" or "NumpadEnter" or "Space" || key is "Enter" or " ")
+            {
+                await SkipConsoleIntroAsync();
+            }
+            return;
+        }
+
+        // Use physical code so shortcuts work regardless of active keyboard layout (RU/EN)
+        switch (code)
+        {
+            case "Space":
                 _engine.TogglePause();
-                break;
-            case "r":
+                return;
+            case "KeyR":
                 _engine.RestartGrowth();
-                break;
-            case "m":
+                return;
+            case "KeyM":
                 _ = ToggleAudio();
-                break;
-            case "b":
+                return;
+            case "KeyB":
                 _engine.ToggleBanner();
-                break;
-            case "h":
+                return;
+            case "KeyH":
                 _engine.ToggleHud();
-                break;
-            case "a":
-            case "arrowleft":
+                return;
+            case "KeyA":
+            case "ArrowLeft":
                 _engine.AdjustWind(-3.5f);
-                break;
-            case "d":
-            case "arrowright":
+                return;
+            case "KeyD":
+            case "ArrowRight":
                 _engine.AdjustWind(3.5f);
-                break;
+                return;
+            case "Equal":
+            case "NumpadAdd":
+                _engine.AdjustSnowDensity(0.25f);
+                return;
+            case "Minus":
+            case "NumpadSubtract":
+                _engine.AdjustSnowDensity(-0.25f);
+                return;
+            case "KeyC":
+                _ = ToggleCrt();
+                return;
+            case "KeyF":
+                _ = ToggleFullscreen();
+                return;
+            case "KeyW":
+                if (_engine.IsWishStarVisible)
+                {
+                    _ = OpenWishesTerminalAsync();
+                }
+                return;
+        }
+
+        // Fallback by character for layouts where +/- sit on different physical keys
+        switch (key)
+        {
             case "+":
             case "=":
                 _engine.AdjustSnowDensity(0.25f);
@@ -272,12 +737,6 @@
             case "_":
                 _engine.AdjustSnowDensity(-0.25f);
                 break;
-            case "c":
-                _ = ToggleCrt();
-                break;
-            case "f":
-                _ = ToggleFullscreen();
-                break;
         }
     }
 
@@ -285,6 +744,8 @@
     {
         _introCts?.Cancel();
         _introCts?.Dispose();
+        _wishOfferCts?.Cancel();
+        _wishOfferCts?.Dispose();
         _dotNetRef?.Dispose();
     }
 }

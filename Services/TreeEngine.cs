@@ -93,8 +93,14 @@ public sealed class TreeEngine
         // 2. Земля и сугробы
         Ground.RenderGround(Buffer, dt);
 
+        // 2.2. Фоновые звёзды в ночном небе
+        BannerRenderer.RenderBackgroundStars(Buffer, Ground.GetSurfaceY, State.GlobalTime);
+
         // 3. Ёлка, ленты, игрушки, подарки, звезда
         Tree.RenderTree(Buffer, State.GrowthTime, State.GlobalTime);
+
+        // 3.5. Дед Мороз на санях с пожеланием в небе
+        BannerRenderer.RenderSantaSleighWithWish(Buffer, State.GlobalTime, State.WishSubmittedAt, State.CustomWish);
 
         // 4. Падающий снег
         Snow.UpdateAndRender(Buffer, Ground, State.GlobalTime, dt);
@@ -109,6 +115,18 @@ public sealed class TreeEngine
             HasAudio,
             IsCrtActive,
             State.ShowHud,
+            HoverCol,
+            HoverRow);
+
+        // 6.5. Кнопки управления и отсчёт до Нового года в левом верхнем углу
+        BannerRenderer.RenderTopLeftControlsAndCountdown(Buffer, State.GlobalTime, HoverCol, HoverRow, State.IsTreeWindowed);
+
+        // 6.6. Интерактивная ASCII-звезда для пожелания
+        BannerRenderer.RenderWishTriggers(
+            Buffer,
+            State.ShowWishOffer,
+            Ground.GetSurfaceY,
+            State.GlobalTime,
             HoverCol,
             HoverRow);
 
@@ -140,6 +158,14 @@ public sealed class TreeEngine
     }
 
     public void TogglePause() => State.TogglePause();
+    public bool IsWishStarVisible => State.ShowWishOffer && BannerRenderer.IsWishStarActive(State.GlobalTime);
+
+    public void SetCustomWish(string? wish, bool alreadyLanded = false)
+    {
+        State.CustomWish = string.IsNullOrWhiteSpace(wish) ? null : wish.Trim();
+        State.WishSubmittedAt = alreadyLanded ? 0f : State.GlobalTime;
+    }
+
     public void RestartGrowth() => State.RestartGrowth();
     public void ToggleBanner() => State.ToggleBanner();
     public void ToggleHud() => State.ToggleHud();
@@ -196,6 +222,10 @@ public sealed class TreeEngine
             case "music":
             case "crt":
             case "fullscreen":
+            case "wish_open":
+            case "wish_close":
+            case "session_close":
+            case "tree_minimize":
                 return action;
         }
 
