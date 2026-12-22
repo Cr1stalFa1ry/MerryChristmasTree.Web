@@ -30,7 +30,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Publish Blazor WASM
-        run: dotnet publish MerryChristmasTree.Web.csproj -c Release -o release
+        run: dotnet publish frontend/MerryChristmasTree.Web.csproj -c Release -o release
 
       - name: Configure base-href and GitHub Pages files
         run: |

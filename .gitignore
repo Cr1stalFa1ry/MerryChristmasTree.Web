@@ -1,0 +1,15 @@
+# .NET build artifacts
+**/bin/
+**/obj/
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+
+# Secrets & local config
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.Development.json

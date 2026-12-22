@@ -1,10 +1,10 @@
 {
   "version": 2,
-  "dgSpecHash": "hoqCDlN0tt4=",
+  "dgSpecHash": "OYz+NwkAx+g=",
   "success": true,
   "projectFilePath": "/Users/cr1stal/Desktop/projects/MerryChristmasTree.Web/MerryChristmasTree.Web.csproj",
   "expectedPackageFiles": [
-    "/Users/cr1stal/.nuget/packages/microsoft.aspnetcore.app.internal.assets/10.0.8/microsoft.aspnetcore.app.internal.assets.10.0.8.nupkg.sha512",
+    "/Users/cr1stal/.nuget/packages/microsoft.aspnetcore.app.internal.assets/10.0.16/microsoft.aspnetcore.app.internal.assets.10.0.16.nupkg.sha512",
     "/Users/cr1stal/.nuget/packages/microsoft.aspnetcore.authorization/10.0.8/microsoft.aspnetcore.authorization.10.0.8.nupkg.sha512",
     "/Users/cr1stal/.nuget/packages/microsoft.aspnetcore.components/10.0.8/microsoft.aspnetcore.components.10.0.8.nupkg.sha512",
     "/Users/cr1stal/.nuget/packages/microsoft.aspnetcore.components.analyzers/10.0.8/microsoft.aspnetcore.components.analyzers.10.0.8.nupkg.sha512",
@@ -33,9 +33,23 @@
     "/Users/cr1stal/.nuget/packages/microsoft.extensions.validation/10.0.8/microsoft.extensions.validation.10.0.8.nupkg.sha512",
     "/Users/cr1stal/.nuget/packages/microsoft.jsinterop/10.0.8/microsoft.jsinterop.10.0.8.nupkg.sha512",
     "/Users/cr1stal/.nuget/packages/microsoft.jsinterop.webassembly/10.0.8/microsoft.jsinterop.webassembly.10.0.8.nupkg.sha512",
-    "/Users/cr1stal/.nuget/packages/microsoft.net.illink.tasks/10.0.8/microsoft.net.illink.tasks.10.0.8.nupkg.sha512",
-    "/Users/cr1stal/.nuget/packages/microsoft.net.sdk.webassembly.pack/10.0.8/microsoft.net.sdk.webassembly.pack.10.0.8.nupkg.sha512",
-    "/Users/cr1stal/.nuget/packages/microsoft.netcore.app.runtime.mono.browser-wasm/10.0.8/microsoft.netcore.app.runtime.mono.browser-wasm.10.0.8.nupkg.sha512"
+    "/Users/cr1stal/.nuget/packages/microsoft.net.illink.tasks/10.0.16/microsoft.net.illink.tasks.10.0.16.nupkg.sha512",
+    "/Users/cr1stal/.nuget/packages/microsoft.net.sdk.webassembly.pack/10.0.16/microsoft.net.sdk.webassembly.pack.10.0.16.nupkg.sha512",
+    "/Users/cr1stal/.nuget/packages/microsoft.netcore.app.runtime.mono.browser-wasm/10.0.16/microsoft.netcore.app.runtime.mono.browser-wasm.10.0.16.nupkg.sha512"
   ],
-  "logs": []
+  "logs": [
+    {
+      "code": "NU1903",
+      "level": "Warning",
+      "message": "Package 'Microsoft.Extensions.Validation' 10.0.8 has a known high severity vulnerability, https://github.com/advisories/GHSA-rqwp-67g9-2w53",
+      "projectPath": "/Users/cr1stal/Desktop/projects/MerryChristmasTree.Web/MerryChristmasTree.Web.csproj",
+      "warningLevel": 1,
+      "filePath": "/Users/cr1stal/Desktop/projects/MerryChristmasTree.Web/MerryChristmasTree.Web.csproj",
+      "libraryId": "Microsoft.Extensions.Validation",
+      "targetGraphs": [
+        "net10.0",
+        "net10.0/browser-wasm"
+      ]
+    }
+  ]
 }

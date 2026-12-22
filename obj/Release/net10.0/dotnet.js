@@ -5,7 +5,7 @@ var e=!1;const t=async()=>WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,
   "mainAssemblyName": "MerryChristmasTree.Web",
   "applicationEnvironment": "Development",
   "resources": {
-    "hash": "sha256-YVS/hY+xv9k/R9GORTK9Mn0f/5QgU8+o3nXkouVl3qE=",
+    "hash": "sha256-ccIoIgQm0pULhGKITOaKCGSbC7tuH3/Nk//kn7bkcNY=",
     "jsModuleNative": [
       {
         "name": "dotnet.native.rjbmzc4jpg.js"
@@ -1236,16 +1236,16 @@ var e=!1;const t=async()=>WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,
       },
       {
         "virtualPath": "MerryChristmasTree.Web.wasm",
-        "name": "MerryChristmasTree.Web.bpjmiubnqg.wasm",
-        "hash": "sha256-PwfUQhBrEckwdXsaXhXNQkepisAqMZHZHKL2d++kPoE=",
+        "name": "MerryChristmasTree.Web.2v0m0hh5go.wasm",
+        "hash": "sha256-3uGrRJt81MsyI70e9HH+pgqFEkxjoH0oWQEMMqxm48c=",
         "cache": "force-cache"
       }
     ],
     "pdb": [
       {
         "virtualPath": "MerryChristmasTree.Web.pdb",
-        "name": "MerryChristmasTree.Web.vipv9pvm1v.pdb",
-        "hash": "sha256-CVD/bpQUaTDp3CvrmWpks7bDavX4CcFdWv/HCAtvoLU=",
+        "name": "MerryChristmasTree.Web.apv4bqdcwo.pdb",
+        "hash": "sha256-giP/kwOmjcDdphvpWvNxjfNB3RQNqvE4G/bpEkbfjos=",
         "cache": "force-cache"
       }
     ]
