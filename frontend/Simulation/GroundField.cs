@@ -6,6 +6,7 @@ public sealed class GroundField
 {
     public int Width { get; private set; }
     public int Height { get; private set; }
+    public float VerticalShiftRatio { get; private set; } = 0f;
 
     private char[] _groundChars = Array.Empty<char>();
     private int[] _groundBri = Array.Empty<int>();
@@ -24,11 +25,21 @@ public sealed class GroundField
         // Мягкие естественные неровности сугробов
         float wave = MathF.Sin(nx * 7.0f) * 0.65f + MathF.Cos(nx * 13.0f) * 0.35f;
 
-        float peakY = Height * 0.58f; // Вершина холма под ёлкой
-        float edgeY = Height * 0.88f; // Округлый спуск к краям экрана
+        float peakY = Height * (0.58f - VerticalShiftRatio); // Вершина холма под ёлкой
+        float edgeY = Height * (0.88f - VerticalShiftRatio); // Округлый спуск к краям экрана
 
         float surfaceY = edgeY - arch * (edgeY - peakY) + wave * arch;
         return Math.Clamp(surfaceY, 2f, Height - 1f);
+    }
+
+    public void SetVerticalShift(float shiftRatio, Random rand)
+    {
+        if (MathF.Abs(VerticalShiftRatio - shiftRatio) < 0.0001f) return;
+        VerticalShiftRatio = shiftRatio;
+        if (Width > 0 && Height > 0)
+        {
+            InitTerrain(rand);
+        }
     }
 
     public void Resize(int width, int height, Random rand)

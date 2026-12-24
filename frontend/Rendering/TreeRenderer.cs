@@ -136,7 +136,8 @@ public sealed class TreeRenderer
     public void RenderTree(
         ScreenBuffer buffer,
         float growthTime,
-        float globalTime)
+        float globalTime,
+        float verticalShiftRatio = 0f)
     {
         // 1. Сначала полностью вырастает ёлка (ствол и хвоя) с естественным плавным замедлением
         float treeGrowDuration = 4.2f;
@@ -168,9 +169,11 @@ public sealed class TreeRenderer
         int height = buffer.Height;
 
         int centerX = width / 2;
-        int baseY = (int)(height * 0.85f) + 2;
+        int baseY = (int)(height * (0.85f - verticalShiftRatio)) + 2;
         float maxTreeHeight = height * 0.75f;
         float maxTreeRadiusX = Math.Min(width * 0.36f, maxTreeHeight * 0.92f);
+        // Preserve desktop tree proportions on narrow portrait screens
+        maxTreeHeight = Math.Min(maxTreeHeight, maxTreeRadiusX / 0.92f);
 
         float spinBoost = (1f - growth) * 1.2f;
         float currentRot = globalTime * 0.22f + spinBoost;

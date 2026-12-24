@@ -20,6 +20,17 @@
     let lastTime = 0;
     let isRunning = false;
     let isPausedByVisibility = false;
+    let lastIsMobile = null;
+
+    function checkAndSyncMobileMode() {
+        const isMobile = window.innerWidth <= 768;
+        if (dotNetRef && isMobile !== lastIsMobile) {
+            lastIsMobile = isMobile;
+            try {
+                dotNetRef.invokeMethodAsync('SetMobileMode', isMobile);
+            } catch { }
+        }
+    }
 
     window.treeTerminal = {
         init: function (canvasElement, audioElement, dotNetReference) {
@@ -28,8 +39,11 @@
             audio = audioElement;
             dotNetRef = dotNetReference;
 
+            lastIsMobile = null;
             this.resize();
+            checkAndSyncMobileMode();
             window.addEventListener('resize', () => this.resize());
+            window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 120));
 
             // Ensure container receives keyboard events immediately
             const container = document.getElementById('main-container');
@@ -135,20 +149,33 @@
 
             dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-            const targetCellH = Math.max(14, Math.min(22, Math.floor(windowH / 50)));
-            rows = Math.max(25, Math.floor(windowH / targetCellH));
+            const isNarrowPortrait = windowW < windowH * 1.15;
+            if (isNarrowPortrait) {
+                // Half-density ASCII grid on phones so glyphs and HUD buttons are larger and readable
+                const targetCols = Math.max(48, Math.min(64, Math.round(windowW / 6.8)));
+                cellW = windowW / targetCols;
+                const idealCellH = cellW / 0.53;
+                rows = Math.max(25, Math.floor(windowH / idealCellH));
+                cols = targetCols;
+                cellH = windowH / rows;
+            } else {
+                const targetCellH = Math.max(14, Math.min(22, Math.floor(windowH / 50)));
+                rows = Math.max(25, Math.floor(windowH / targetCellH));
 
-            const targetCellW = targetCellH * 0.53;
-            cols = Math.max(50, Math.floor(windowW / targetCellW));
+                const targetCellW = targetCellH * 0.53;
+                cols = Math.max(50, Math.floor(windowW / targetCellW));
 
-            cellW = windowW / cols;
-            cellH = windowH / rows;
+                cellW = windowW / cols;
+                cellH = windowH / rows;
+            }
 
             canvas.width = Math.round(windowW * dpr);
             canvas.height = Math.round(windowH * dpr);
 
             canvas.style.width = `${windowW}px`;
             canvas.style.height = `${windowH}px`;
+
+            checkAndSyncMobileMode();
         },
 
         loop: function (timestamp) {

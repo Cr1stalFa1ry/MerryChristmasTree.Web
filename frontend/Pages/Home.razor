@@ -8,7 +8,40 @@
 
 @if (_isSessionClosed || (_isConsoleIntroActive && !_isFadingOut) || _isWishesTerminalOpen || _isTreeMinimized || _isTreeWindowed)
 {
-    <div class="desktop-screen" @onclick="ClearDesktopSelection">
+    @if (_isMobileMode)
+    {
+        <div class="mobile-home" style="@DesktopBackgroundStyle">
+            <div class="mobile-statusbar">
+                <span class="mobile-statusbar-time">@DateTime.Now.ToString("HH:mm")</span>
+                <span class="mobile-statusbar-brand">❄ NorthPole</span>
+            </div>
+
+            <div class="mobile-hero-countdown">
+                <div class="mobile-hero-label">До Нового года</div>
+                <div class="mobile-hero-value">@GetNewYearCountdownText()</div>
+            </div>
+
+            <div class="mobile-app-grid">
+                <button type="button" class="mobile-app-tile" @onclick="MobileOpenTreeAsync">
+                    <span class="mobile-app-icon tile-tree">🎄</span>
+                    <span class="mobile-app-label">Ёлка</span>
+                </button>
+
+                <button type="button" class="mobile-app-tile" @onclick="OpenDesktopWishNoteAsync">
+                    <span class="mobile-app-icon tile-wishes">📜</span>
+                    <span class="mobile-app-label">Пожелания</span>
+                </button>
+
+                <button type="button" class="mobile-app-tile" @onclick="OpenWishesTerminalAsync">
+                    <span class="mobile-app-icon tile-new-wish">✦</span>
+                    <span class="mobile-app-label">Загадать</span>
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+    <div class="desktop-screen" style="@DesktopBackgroundStyle" @onclick="ClearDesktopSelection">
         <div class="desktop-menubar">
             <div class="desktop-menubar-left">
                 <span class="desktop-menubar-brand">❄ NorthPole OS</span>
@@ -34,6 +67,15 @@
                         @ondblclick="LaunchOrRestoreShellAsync">
                     <span class="desktop-icon-glyph">&gt;_</span>
                     <span class="desktop-icon-label">northpole-shell</span>
+                </button>
+
+                <button type="button"
+                        class="desktop-icon @(_selectedDesktopIcon == "new_wish" ? "selected" : "")"
+                        @onclick='() => SelectDesktopIcon("new_wish")'
+                        @onclick:stopPropagation="true"
+                        @ondblclick="OpenWishesTerminalAsync">
+                    <span class="desktop-icon-glyph">✦</span>
+                    <span class="desktop-icon-label">make_wish.sh</span>
                 </button>
             </div>
         </div>
@@ -68,10 +110,105 @@
             </div>
         }
     </div>
+    }
 }
 
 @if (_showDesktopWishNote && !_isTextEditMinimized)
 {
+    @if (_isMobileMode)
+    {
+        <div class="mobile-sheet" style="z-index: 45;">
+            <div class="mobile-navbar">
+                <button type="button" class="mobile-circle-btn" aria-label="Назад" @onclick="CloseDesktopWishNote">←</button>
+                <span class="mobile-nav-title">Пожелания</span>
+                <span class="mobile-nav-spacer"></span>
+            </div>
+            <div class="mobile-filter-strip">
+                <button type="button" class="mobile-filter-toggle @(HasActiveWishFilters ? "active" : "")" @onclick="() => _showMobileWishFilters = !_showMobileWishFilters">
+                    Фильтры@(HasActiveWishFilters ? " •" : "")
+                </button>
+                <label class="mobile-pagesize-wrap">
+                    <span>На стр.:</span>
+                    <select class="wish-pagesize-select" value="@_wishPageSize" @onchange="OnWishPageSizeChangedAsync">
+                        <option value="5">5</option>
+                        <option value="10">10</option>
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                    </select>
+                </label>
+            </div>
+            @if (_showMobileWishFilters)
+            {
+                <form class="mobile-filter-panel" @onsubmit="ApplyWishFiltersAsync" @onsubmit:preventDefault>
+                    <input class="mobile-filter-input"
+                           type="text"
+                           placeholder="Имя автора..."
+                           maxlength="15"
+                           @bind="_wishFilterAuthor"
+                           @bind:event="oninput" />
+                    <div class="mobile-filter-dates">
+                        <label class="mobile-filter-date-field">
+                            <span>От</span>
+                            <input class="mobile-filter-input" type="date" @bind="_wishFilterFrom" />
+                        </label>
+                        <label class="mobile-filter-date-field">
+                            <span>До</span>
+                            <input class="mobile-filter-input" type="date" @bind="_wishFilterTo" />
+                        </label>
+                    </div>
+                    @if (!string.IsNullOrEmpty(_wishFilterError))
+                    {
+                        <div class="mobile-wish-error">@_wishFilterError</div>
+                    }
+                    <div class="mobile-filter-actions">
+                        <button type="submit" class="mobile-filter-apply">Применить</button>
+                        <button type="button" class="mobile-filter-reset" @onclick="ResetWishFiltersAsync">Сбросить</button>
+                    </div>
+                </form>
+            }
+            <div class="mobile-wishes-list">
+                @if (_isLoadingDesktopWishes)
+                {
+                    <div class="mobile-empty">Загрузка пожеланий...</div>
+                }
+                else if (_desktopWishes.Count == 0)
+                {
+                    <div class="mobile-empty">@(HasActiveWishFilters ? "По заданным фильтрам ничего не найдено." : "Пока пожеланий нет. Нажмите «＋», чтобы добавить первое!")</div>
+                }
+                else
+                {
+                    @foreach (var wish in _desktopWishes)
+                    {
+                        <div class="mobile-wish-card">
+                            <div class="mobile-wish-card-head">
+                                <span class="mobile-wish-author">@wish.AuthorName</span>
+                                <span class="mobile-wish-date">@wish.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                            </div>
+                            <div class="mobile-wish-text">@wish.Text</div>
+                        </div>
+                    }
+                }
+            </div>
+            <div class="mobile-pager-bar">
+                <button type="button" class="mobile-pager-btn" aria-label="Предыдущая страница" disabled="@(_wishPage <= 1 || _isLoadingDesktopWishes)" @onclick="PrevWishPageAsync">←</button>
+                <div class="textedit-ticks" aria-label="Страница @_wishPage">
+                    @{
+                        int tickCountM = _wishHasNextPage ? _wishPage + 1 : Math.Max(1, _wishPage);
+                    }
+                    @for (int p = 1; p <= tickCountM; p++)
+                    {
+                        var pageNum = p;
+                        <button type="button"
+                                class="textedit-tick @(pageNum == _wishPage ? "active" : "")"
+                                @onclick="() => LoadDesktopWishesPageAsync(pageNum)"></button>
+                    }
+                </div>
+                <button type="button" class="mobile-pager-btn" aria-label="Следующая страница" disabled="@(!_wishHasNextPage || _isLoadingDesktopWishes)" @onclick="NextWishPageAsync">→</button>
+            </div>
+        </div>
+    }
+    else
+    {
     <div class="console-intro" style="z-index: @GetWindowZIndex("textedit");">
         <div class="console-window textedit-window @(_isTextEditMaximized ? "maximized" : "")"
              @ref="_textEditWindowRef"
@@ -103,8 +240,41 @@
                     </div>
                     <button type="button" class="textedit-page-btn" title="Следующая страница" aria-label="Следующая страница" disabled="@(!_wishHasNextPage || _isLoadingDesktopWishes)" @onclick="NextWishPageAsync">→</button>
                 </div>
-                <span>@(_isLoadingDesktopWishes ? "Загрузка..." : $"{_desktopWishes.Count} записей")</span>
+                <div class="textedit-toolbar-right">
+                    <select class="wish-pagesize-select" title="Записей на странице" aria-label="Записей на странице" value="@_wishPageSize" @onchange="OnWishPageSizeChangedAsync">
+                        <option value="5">5 / стр.</option>
+                        <option value="10">10 / стр.</option>
+                        <option value="20">20 / стр.</option>
+                        <option value="50">50 / стр.</option>
+                    </select>
+                    <span>@(_isLoadingDesktopWishes ? "Загрузка..." : $"{_desktopWishes.Count} зап.")</span>
+                </div>
             </div>
+            <form class="textedit-filters" @onsubmit="ApplyWishFiltersAsync" @onsubmit:preventDefault>
+                <input class="textedit-filter-input"
+                       type="text"
+                       maxlength="15"
+                       placeholder="Имя автора..."
+                       @bind="_wishFilterAuthor"
+                       @bind:event="oninput" />
+                <label class="textedit-filter-date">
+                    <span>от</span>
+                    <input class="textedit-filter-input" type="date" @bind="_wishFilterFrom" />
+                </label>
+                <label class="textedit-filter-date">
+                    <span>до</span>
+                    <input class="textedit-filter-input" type="date" @bind="_wishFilterTo" />
+                </label>
+                <button type="submit" class="textedit-page-btn">Найти</button>
+                @if (HasActiveWishFilters)
+                {
+                    <button type="button" class="textedit-page-btn" @onclick="ResetWishFiltersAsync">Сброс</button>
+                }
+            </form>
+            @if (!string.IsNullOrEmpty(_wishFilterError))
+            {
+                <div class="textedit-filter-error">@_wishFilterError</div>
+            }
             <div class="textedit-body">
                 @if (_isLoadingDesktopWishes)
                 {
@@ -112,7 +282,7 @@
                 }
                 else if (_desktopWishes.Count == 0)
                 {
-                    <div>Пока пожеланий нет. Запустите northpole-shell и нажмите на звезду или [W]!</div>
+                    <div>@(HasActiveWishFilters ? "По заданным фильтрам ничего не найдено." : "Пока пожеланий нет. Запустите northpole-shell и нажмите на звезду или [W]!")</div>
                 }
                 else
                 {
@@ -128,16 +298,25 @@
             <div class="window-resize-handle"></div>
         </div>
     </div>
+    }
 }
 
-<div class="app-container @(_isCrtActive ? "crt-active" : "") @(_isTreeWindowed ? "windowed" : "") @((!_isTreeRenderEnabled || _isTreeMinimized || _isSessionClosed) ? "hidden" : "") @GetWindowZClass("tree")"
+<div class="app-container @(_isCrtActive ? "crt-active" : "") @(_isTreeWindowed && !_isMobileMode ? "windowed" : "") @(_isMobileMode ? "mobile-tree" : "") @((!_isTreeRenderEnabled || _isTreeMinimized || _isSessionClosed) ? "hidden" : "") @GetWindowZClass("tree")"
      tabindex="0"
      autofocus
      @onpointerdown='() => FocusWindow("tree")'
      @ref="_mainContainerRef"
      id="main-container">
 
-    @if (_isTreeWindowed && !_isConsoleIntroActive && !_isWishesTerminalOpen && !_isSessionClosed && !_isTreeMinimized)
+    @if (_isMobileMode && _isTreeRenderEnabled && !_isConsoleIntroActive && !_isWishesTerminalOpen && !_isSessionClosed && !_isTreeMinimized && !_showDesktopWishNote)
+    {
+        <div class="mobile-tree-topbar" @onclick:stopPropagation="true">
+            <button type="button" class="mobile-circle-btn floating left" aria-label="Домой" @onclick="CloseSessionAsync">←</button>
+            <div class="mobile-countdown-pill center">@GetNewYearCountdownText()</div>
+            <span class="mobile-nav-spacer right"></span>
+        </div>
+    }
+    else if (_isTreeWindowed && !_isConsoleIntroActive && !_isWishesTerminalOpen && !_isSessionClosed && !_isTreeMinimized)
     {
         <div class="console-titlebar" @onclick:stopPropagation="true">
             <div class="console-dots">
@@ -154,7 +333,38 @@
     <div class="tree-canvas-wrap">
         <canvas id="treeCanvas" @ref="_canvasRef"></canvas>
     </div>
-    @if (_isTreeWindowed)
+
+    @if (_isMobileMode && _isTreeRenderEnabled && !_isConsoleIntroActive && !_isWishesTerminalOpen && !_isSessionClosed && !_isTreeMinimized && !_showDesktopWishNote)
+    {
+        <div class="mobile-tree-dock" @onclick:stopPropagation="true">
+            <button type="button" class="mobile-ascii-btn @(_engine.IsAudioMuted ? "muted" : "music")" title="Звук" aria-label="Звук" @onclick="ToggleAudio">
+                <span class="ascii-br">[</span><span class="ascii-sym">♫</span><span class="ascii-br">]</span>
+            </button>
+            <button type="button" class="mobile-ascii-btn" title="Перезапустить ёлку" aria-label="Перезапустить ёлку" @onclick="() => _engine.RestartGrowth()">
+                <span class="ascii-br">[</span><span class="ascii-sym">R</span><span class="ascii-br">]</span>
+            </button>
+            <div class="mobile-ascii-group">
+                <button type="button" class="mobile-ascii-btn" title="Ветер влево" aria-label="Ветер влево" @onclick="() => _engine.AdjustWind(-3.5f)">
+                    <span class="ascii-br">[</span><span class="ascii-sym">←</span><span class="ascii-br">]</span>
+                </button>
+                <button type="button" class="mobile-ascii-btn" title="Ветер вправо" aria-label="Ветер вправо" @onclick="() => _engine.AdjustWind(3.5f)">
+                    <span class="ascii-br">[</span><span class="ascii-sym">→</span><span class="ascii-br">]</span>
+                </button>
+                <span class="mobile-ascii-label">Wind</span>
+            </div>
+            <div class="mobile-ascii-group">
+                <button type="button" class="mobile-ascii-btn" title="Меньше снега" aria-label="Меньше снега" @onclick="() => _engine.AdjustSnowDensity(-0.25f)">
+                    <span class="ascii-br">[</span><span class="ascii-sym">−</span><span class="ascii-br">]</span>
+                </button>
+                <button type="button" class="mobile-ascii-btn" title="Больше снега" aria-label="Больше снега" @onclick="() => _engine.AdjustSnowDensity(0.25f)">
+                    <span class="ascii-br">[</span><span class="ascii-sym">+</span><span class="ascii-br">]</span>
+                </button>
+                <span class="mobile-ascii-label">Snow</span>
+            </div>
+        </div>
+    }
+
+    @if (_isTreeWindowed && !_isMobileMode)
     {
         <div class="window-resize-handle"></div>
     }
@@ -162,11 +372,68 @@
 
 @if (_isConsoleIntroActive && !_isConsoleMinimized && !_isSessionClosed)
 {
+    @if (_isMobileMode)
+    {
+        <div class="console-intro @(_isFadingOut ? "fading-out" : "")" style="z-index: 40;">
+            <div class="console-window maximized" @onclick="OnIntroWindowClickAsync">
+                <div class="error-snow-layer intro-snow-layer" aria-hidden="true">
+                    @foreach (var flake in IntroSnowFlakes)
+                    {
+                        <span class="ascii-snowflake"
+                              style="left: @flake.Left%; animation-duration: @flake.Duration; animation-delay: @flake.Delay; font-size: @flake.Size; opacity: @flake.Opacity;">@flake.Glyph</span>
+                    }
+                </div>
+                <div class="mobile-navbar" @onclick:stopPropagation="true">
+                    <button type="button" class="mobile-circle-btn" aria-label="Домой" @onclick="CloseSessionAsync">←</button>
+                    <span class="mobile-nav-title mobile-terminal-title">Terminal</span>
+                    <span class="mobile-nav-spacer"></span>
+                </div>
+                <div class="console-body">
+                    <div>
+                        <div class="console-prompt-line">
+                            <span class="console-user">santa@northpole</span><span>:</span><span class="console-path">~/tree</span><span>$</span>
+                            <span class="console-cmd">@_typedCommand</span>@if (!_commandSubmitted) {<span class="console-cursor"></span>}
+                        </div>
+
+                        @if (_commandSubmitted)
+                        {
+                            <div class="console-output">
+                                <div><span class="console-ok">[OK]</span> Initializing festive ASCII renderer...</div>
+                                @if (_showSecondLog)
+                                {
+                                    <div><span class="console-ok">[OK]</span> Starting MerryChristmasTree.Web...</div>
+                                }
+                            </div>
+                        }
+
+                        @if (_waitingForLaunchGesture)
+                        {
+                            <div class="console-warn">
+                                <span class="console-warn-tag">[WARN]</span> Осторожно: может играть громкая музыка!
+                            </div>
+                            <div class="console-ready-prompt">
+                                &gt; Tap anywhere to start <span class="console-cursor"></span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
     <div class="console-intro @(_isFadingOut ? "fading-out" : "")" style="z-index: @GetWindowZIndex("shell");">
         <div class="console-window @(_isConsoleMaximized ? "maximized" : "")"
              @ref="_introWindowRef"
              @onpointerdown='() => FocusWindow("shell")'
              @onclick="OnIntroWindowClickAsync">
+            <div class="error-snow-layer intro-snow-layer" aria-hidden="true">
+                @foreach (var flake in IntroSnowFlakes)
+                {
+                    <span class="ascii-snowflake"
+                          style="left: @flake.Left%; animation-duration: @flake.Duration; animation-delay: @flake.Delay; font-size: @flake.Size; opacity: @flake.Opacity;">@flake.Glyph</span>
+                }
+            </div>
             <div class="console-titlebar" @onclick:stopPropagation="true">
                 <div class="console-dots">
                     <button type="button" class="console-dot red" title="Закрыть" @onclick="CloseSessionAsync" @onclick:stopPropagation="true"></button>
@@ -196,6 +463,9 @@
 
                     @if (_waitingForLaunchGesture)
                     {
+                        <div class="console-warn">
+                            <span class="console-warn-tag">[WARN]</span> Осторожно: может играть громкая музыка!
+                        </div>
                         <div class="console-ready-prompt">
                             &gt; Press [ENTER] <span class="console-cursor"></span>
                         </div>
@@ -204,10 +474,82 @@
             </div>
         </div>
     </div>
+    }
 }
 
 @if (_isWishesTerminalOpen && !_isWishesMinimized && !_isSessionClosed)
 {
+    @if (_isMobileMode)
+    {
+        <div class="mobile-sheet" style="z-index: 50;">
+            <div class="mobile-navbar">
+                <button type="button" class="mobile-circle-btn" aria-label="Назад" @onclick="CloseWishesTerminalAsync">←</button>
+                <span class="mobile-nav-title">Новое пожелание</span>
+                <span class="mobile-nav-spacer"></span>
+            </div>
+            <div class="mobile-wish-form-body">
+                @if (!_wishSubmitted)
+                {
+                    <div class="mobile-wish-hint">
+                        @(_wishStep == 1
+                            ? "Напишите новогоднее пожелание — оно сохранится в списке для 2027 года."
+                            : "Теперь укажите ваше имя (если хотите — напишите «Аноним»).")
+                    </div>
+                    <div class="mobile-wish-public-note">
+                        Это пожелание публичное — его сможет увидеть любой, зайдя в список пожеланий.
+                    </div>
+                    <form class="mobile-wish-form" @onsubmit="SubmitWishAsync" @onsubmit:preventDefault>
+                        @if (_wishStep == 1)
+                        {
+                            <textarea class="mobile-wish-input"
+                                      rows="4"
+                                      maxlength="80"
+                                      placeholder="Счастья, здоровья и новых побед в Новом году..."
+                                      @bind="_wishInputText"
+                                      @bind:event="oninput"
+                                      @ref="_wishInputRef"></textarea>
+                        }
+                        else
+                        {
+                            <label class="mobile-wish-field-label">Пожелание (можно изменить):</label>
+                            <textarea class="mobile-wish-input mobile-wish-edit"
+                                      rows="3"
+                                      maxlength="80"
+                                      placeholder="Текст пожелания..."
+                                      @bind="_wishInputText"
+                                      @bind:event="oninput"></textarea>
+                            <label class="mobile-wish-field-label">Ваше имя:</label>
+                            <input class="mobile-wish-input"
+                                   type="text"
+                                   maxlength="15"
+                                   placeholder="Ваше имя (обязательно)"
+                                   @bind="_wishAuthorText"
+                                   @bind:event="oninput"
+                                   @ref="_wishAuthorInputRef" />
+                        }
+                        @if (!string.IsNullOrEmpty(_wishError))
+                        {
+                            <div class="mobile-wish-error">@_wishError</div>
+                        }
+                        <div class="mobile-wish-actions">
+                            <button type="submit" class="mobile-primary-btn" disabled="@_isSubmittingWish">@(_wishStep == 1 ? "Далее" : "Сохранить")</button>
+                            <button type="button" class="mobile-secondary-btn" @onclick="CloseWishesTerminalAsync">Отмена</button>
+                        </div>
+                    </form>
+                }
+                else
+                {
+                    <div class="mobile-wish-success">
+                        <div class="mobile-wish-success-icon">✓</div>
+                        <div class="mobile-wish-success-title">Пожелание сохранено!</div>
+                        <div class="mobile-wish-preview">“@_engine.State.CustomWish”</div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
     <div class="console-intro" style="z-index: @GetWindowZIndex("wishes");">
         <div class="console-window @(_isWishesMaximized ? "maximized" : "")"
              @ref="_wishesWindowRef"
@@ -275,8 +617,8 @@
                                 </div>
                             }
                             <div class="wish-actions">
-                                <button type="submit" class="wish-btn" disabled="@_isSubmittingWish">@(_wishStep == 1 ? "[Enter] Далее" : "[Enter] Сохранить")</button>
-                                <button type="button" class="wish-btn secondary" @onclick="CloseWishesTerminalAsync">[ESC] Отмена</button>
+                                <button type="submit" class="wish-btn" disabled="@_isSubmittingWish">@(_wishStep == 1 ? "Далее" : "Сохранить")</button>
+                                <button type="button" class="wish-btn secondary" @onclick="CloseWishesTerminalAsync">Отмена</button>
                             </div>
                         </form>
                     }
@@ -291,6 +633,7 @@
             </div>
         </div>
     </div>
+    }
 }
 
 <!-- Hidden native audio element -->
@@ -311,6 +654,8 @@
     private readonly TreeEngine _engine = new();
     private CancellationTokenSource? _introCts;
     private CancellationTokenSource? _wishOfferCts;
+    private CancellationTokenSource? _mobileClockCts;
+    private bool _isMobileMode = false;
 
     private bool _isCrtActive = false;
     private bool _isConsoleIntroActive = true;
@@ -323,6 +668,7 @@
 
     private bool _wishOfferScheduled = false;
     private bool _isWishesTerminalOpen = false;
+    private bool _wishesOpenedFromDesktop = false;
     private bool _isConsoleMinimized = false;
     private bool _isWishesMinimized = false;
     private bool _isTreeMinimized = false;
@@ -333,7 +679,12 @@
     private bool _showDesktopWishNote = false;
     private bool _isTextEditMinimized = false;
     private bool _isTextEditMaximized = false;
-    private const int WishPageSize = 10;
+    private int _wishPageSize = 10;
+    private string _wishFilterAuthor = "";
+    private DateOnly? _wishFilterFrom;
+    private DateOnly? _wishFilterTo;
+    private bool _showMobileWishFilters = false;
+    private string? _wishFilterError;
     private bool _isLoadingDesktopWishes = false;
     private int _wishPage = 1;
     private bool _wishHasNextPage = false;
@@ -347,6 +698,37 @@
     private string _wishAuthorText = "";
     private string? _wishError;
 
+    private sealed record IntroSnowFlakeSpec(string Left, string Duration, string Delay, string Size, string Opacity, char Glyph);
+    private static readonly IntroSnowFlakeSpec[] IntroSnowFlakes = BuildIntroSnowFlakes();
+
+    private static IntroSnowFlakeSpec[] BuildIntroSnowFlakes()
+    {
+        char[] glyphs = { '.', '·', '*', '·', '.', '+' };
+        var list = new IntroSnowFlakeSpec[22];
+        for (int i = 0; i < list.Length; i++)
+        {
+            uint h = (uint)(i * 2654435761u + 1013904223u);
+            h = ((h >> 16) ^ h) * 0x45d9f3bu;
+            uint h2 = ((h >> 16) ^ h) * 0x45d9f3bu;
+
+            int left = (int)(h % 96u) + 2;
+            int durSec = 9 + (int)(h2 % 12u);
+            int delayNeg = (int)((h >> 8) % 15u);
+            int sizePx = 11 + (int)((h2 >> 4) % 7u);
+            double opacity = 0.16 + ((h & 0xFF) / 255.0) * 0.28;
+            char glyph = glyphs[i % glyphs.Length];
+
+            list[i] = new IntroSnowFlakeSpec(
+                left.ToString(),
+                $"{durSec}s",
+                $"-{delayNeg}s",
+                $"{sizePx}px",
+                opacity.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                glyph);
+        }
+        return list;
+    }
+
     private sealed record WishDto(Guid Id, string Text, string AuthorName, DateTimeOffset CreatedAt);
     private sealed record CreateWishDto(string Text, string AuthorName);
     private sealed record ApiErrorDto(string? Code, string? Message);
@@ -355,8 +737,39 @@
     // private readonly Queue<string> _wishPool = new();
     // private bool _isFetchingWishPool;
 
+    // Поставьте false, чтобы мгновенно вернуть исходный градиент рабочего стола из terminal.css
+    private const bool UseRandomDesktopGradient = true;
+
+    private static readonly string[] DesktopGradientPresets =
+    {
+        // Исходный (NorthPole Classic)
+        "radial-gradient(circle at 25% 20%, rgba(122, 162, 247, 0.16), transparent 45%), radial-gradient(circle at 75% 75%, rgba(46, 204, 113, 0.14), transparent 50%), linear-gradient(180deg, #070c18 0%, #0d172c 55%, #12223d 100%)",
+        // Северное сияние (изумруд + бирюза + глубокий индиго)
+        "radial-gradient(circle at 20% 18%, rgba(52, 211, 153, 0.22), transparent 48%), radial-gradient(circle at 82% 72%, rgba(56, 189, 248, 0.20), transparent 52%), linear-gradient(165deg, #040d14 0%, #091d2b 52%, #102a3d 100%)",
+        // Зимние сумерки (фиолетовый + ледяной голубой + полуночный синий)
+        "radial-gradient(circle at 28% 15%, rgba(167, 139, 250, 0.22), transparent 48%), radial-gradient(circle at 78% 78%, rgba(96, 165, 250, 0.18), transparent 50%), linear-gradient(175deg, #090717 0%, #161233 55%, #1b2248 100%)",
+        // Тёплый камин (янтарный + клюквенный + тёмная ночь)
+        "radial-gradient(circle at 22% 80%, rgba(251, 146, 60, 0.18), transparent 46%), radial-gradient(circle at 78% 20%, rgba(244, 63, 94, 0.16), transparent 48%), linear-gradient(180deg, #0e070c 0%, #1d0f18 55%, #2a1619 100%)",
+        // Морозная ягода (сливовый + сапфировый + обсидиан)
+        "radial-gradient(circle at 76% 22%, rgba(232, 121, 249, 0.16), transparent 46%), radial-gradient(circle at 24% 78%, rgba(99, 102, 241, 0.20), transparent 52%), linear-gradient(170deg, #070612 0%, #140f2c 55%, #1f173c 100%)",
+        // Ледниковая мята (циан + мята + арктический графит)
+        "radial-gradient(circle at 30% 24%, rgba(34, 211, 238, 0.19), transparent 46%), radial-gradient(circle at 72% 80%, rgba(110, 231, 183, 0.16), transparent 50%), linear-gradient(180deg, #050d12 0%, #0b1c24 55%, #122c33 100%)",
+        // Звёздное золото (шампань + королевский синий + индиго)
+        "radial-gradient(circle at 74% 18%, rgba(251, 191, 36, 0.15), transparent 44%), radial-gradient(circle at 22% 76%, rgba(59, 130, 246, 0.20), transparent 52%), linear-gradient(175deg, #060916 0%, #101730 55%, #1a2242 100%)"
+    };
+
+    private string? _desktopGradient;
+    private string DesktopBackgroundStyle =>
+        UseRandomDesktopGradient && !string.IsNullOrEmpty(_desktopGradient)
+            ? $"background: {_desktopGradient};"
+            : string.Empty;
+
     protected override void OnInitialized()
     {
+        if (UseRandomDesktopGradient)
+        {
+            _desktopGradient = DesktopGradientPresets[Random.Shared.Next(DesktopGradientPresets.Length)];
+        }
         _engine.Initialize(TreeEngine.DefaultWidth, TreeEngine.DefaultHeight);
         // _engine.OnSantaPassCompleted += HandleSantaPassCompleted;
     }
@@ -458,24 +871,27 @@
             _ = RunConsoleIntroAsync(_introCts.Token);
         }
 
-        if (_isConsoleIntroActive && !_isConsoleMinimized && !_isSessionClosed)
+        if (!_isMobileMode)
         {
-            await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _introWindowRef);
-        }
-        if (_isWishesTerminalOpen && !_isWishesMinimized && !_isSessionClosed)
-        {
-            await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _wishesWindowRef);
-        }
-        if (_isTreeWindowed && !_isTreeMinimized && !_isSessionClosed)
-        {
-            await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _mainContainerRef);
-            await JS.InvokeVoidAsync("treeTerminal.enableWindowResize", _mainContainerRef, true);
-            await JS.InvokeVoidAsync("treeTerminal.resize");
-        }
-        if (_showDesktopWishNote && !_isTextEditMinimized)
-        {
-            await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _textEditWindowRef);
-            await JS.InvokeVoidAsync("treeTerminal.enableWindowResize", _textEditWindowRef, false);
+            if (_isConsoleIntroActive && !_isConsoleMinimized && !_isSessionClosed)
+            {
+                await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _introWindowRef);
+            }
+            if (_isWishesTerminalOpen && !_isWishesMinimized && !_isSessionClosed)
+            {
+                await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _wishesWindowRef);
+            }
+            if (_isTreeWindowed && !_isTreeMinimized && !_isSessionClosed)
+            {
+                await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _mainContainerRef);
+                await JS.InvokeVoidAsync("treeTerminal.enableWindowResize", _mainContainerRef, true);
+                await JS.InvokeVoidAsync("treeTerminal.resize");
+            }
+            if (_showDesktopWishNote && !_isTextEditMinimized)
+            {
+                await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _textEditWindowRef);
+                await JS.InvokeVoidAsync("treeTerminal.enableWindowResize", _textEditWindowRef, false);
+            }
         }
     }
 
@@ -757,14 +1173,84 @@
         await LoadDesktopWishesPageAsync(_wishPage + 1);
     }
 
+    private bool HasActiveWishFilters =>
+        !string.IsNullOrWhiteSpace(_wishFilterAuthor) || _wishFilterFrom.HasValue || _wishFilterTo.HasValue;
+
+    private async Task OnWishPageSizeChangedAsync(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int newSize))
+        {
+            _wishPageSize = Math.Clamp(newSize, 1, 50);
+            _wishPage = 1;
+            await LoadDesktopWishesPageAsync(1);
+        }
+    }
+
+    private async Task ApplyWishFiltersAsync()
+    {
+        _wishFilterError = null;
+        if (_wishFilterFrom.HasValue && _wishFilterTo.HasValue && _wishFilterFrom > _wishFilterTo)
+        {
+            _wishFilterError = "Дата «от» не может быть позже даты «до».";
+            return;
+        }
+        _wishPage = 1;
+        await LoadDesktopWishesPageAsync(1);
+    }
+
+    private async Task ResetWishFiltersAsync()
+    {
+        _wishFilterAuthor = "";
+        _wishFilterFrom = null;
+        _wishFilterTo = null;
+        _wishFilterError = null;
+        _wishPage = 1;
+        await LoadDesktopWishesPageAsync(1);
+    }
+
     private async Task LoadDesktopWishesPageAsync(int page)
     {
+        _wishFilterError = null;
+        if (_wishFilterFrom.HasValue && _wishFilterTo.HasValue && _wishFilterFrom > _wishFilterTo)
+        {
+            _wishFilterError = "Дата «от» не может быть позже даты «до».";
+            return;
+        }
+
         _isLoadingDesktopWishes = true;
         StateHasChanged();
 
         try
         {
-            var wishes = await Http.GetFromJsonAsync<List<WishDto>>($"api/wishes?page={page}&pageSize={WishPageSize}");
+            var queryParts = new List<string>
+            {
+                $"page={page}",
+                $"pageSize={_wishPageSize + 1}"
+            };
+
+            if (!string.IsNullOrWhiteSpace(_wishFilterAuthor))
+            {
+                queryParts.Add($"authorName={Uri.EscapeDataString(_wishFilterAuthor.Trim())}");
+            }
+
+            if (_wishFilterFrom.HasValue)
+            {
+                var d = _wishFilterFrom.Value;
+                var localStart = new DateTime(d.Year, d.Month, d.Day, 0, 0, 0, DateTimeKind.Local);
+                var fromUtc = new DateTimeOffset(localStart).ToUniversalTime();
+                queryParts.Add($"from={Uri.EscapeDataString(fromUtc.ToString("O"))}");
+            }
+
+            if (_wishFilterTo.HasValue)
+            {
+                var d = _wishFilterTo.Value;
+                var localEnd = new DateTime(d.Year, d.Month, d.Day, 23, 59, 59, 999, DateTimeKind.Local);
+                var toUtc = new DateTimeOffset(localEnd).ToUniversalTime();
+                queryParts.Add($"to={Uri.EscapeDataString(toUtc.ToString("O"))}");
+            }
+
+            string url = $"api/wishes?{string.Join("&", queryParts)}";
+            var wishes = await Http.GetFromJsonAsync<List<WishDto>>(url);
             if (wishes is null)
             {
                 _desktopWishes = new();
@@ -772,15 +1258,15 @@
             }
             else
             {
-                _desktopWishes = wishes;
-                _wishHasNextPage = wishes.Count == WishPageSize;
+                _wishHasNextPage = wishes.Count > _wishPageSize;
+                _desktopWishes = wishes.Take(_wishPageSize).ToList();
                 _wishPage = page;
             }
         }
         catch
         {
             _wishHasNextPage = false;
-            _desktopWishes = page == 1 && !string.IsNullOrWhiteSpace(_engine.State.CustomWish)
+            _desktopWishes = page == 1 && !HasActiveWishFilters && !string.IsNullOrWhiteSpace(_engine.State.CustomWish)
                 ? new() { new WishDto(Guid.Empty, _engine.State.CustomWish, "Аноним", DateTimeOffset.UtcNow) }
                 : new();
         }
@@ -862,6 +1348,8 @@
 
     private async Task OpenWishesTerminalAsync()
     {
+        _wishesOpenedFromDesktop = _isSessionClosed || !_isTreeRenderEnabled;
+        _isSessionClosed = false;
         _engine.State.ShowWishOffer = false;
         _isWishesMinimized = false;
         _activeWindow = "wishes";
@@ -880,8 +1368,17 @@
         _wishSubmitted = false;
         _wishStep = 1;
         _wishError = null;
-        // Keep the star appearing after leaving or closing a wish
-        _engine.State.ShowWishOffer = true;
+        // Return cleanly to the desktop/home screen if launched from there (avoid black screen)
+        if (_wishesOpenedFromDesktop || (!_isTreeRenderEnabled && !_isConsoleIntroActive && !_isTreeMinimized && !_isTreeWindowed))
+        {
+            _wishesOpenedFromDesktop = false;
+            _isSessionClosed = true;
+        }
+        else
+        {
+            // Keep the star appearing after leaving or closing a wish while tree is running
+            _engine.State.ShowWishOffer = true;
+        }
         StateHasChanged();
         await JS.InvokeVoidAsync("treeTerminal.focusContainer");
     }
@@ -1114,6 +1611,96 @@
         }
     }
 
+    [JSInvokable]
+    public void SetMobileMode(bool isMobile)
+    {
+        if (_isMobileMode == isMobile && _engine.State.IsMobileMode == isMobile) return;
+        _isMobileMode = isMobile;
+        _engine.State.IsMobileMode = isMobile;
+        if (isMobile)
+        {
+            StartMobileClock();
+        }
+        else
+        {
+            _mobileClockCts?.Cancel();
+        }
+        StateHasChanged();
+    }
+
+    private void StartMobileClock()
+    {
+        _mobileClockCts?.Cancel();
+        _mobileClockCts?.Dispose();
+        _mobileClockCts = new CancellationTokenSource();
+        _ = RunMobileClockAsync(_mobileClockCts.Token);
+    }
+
+    private async Task RunMobileClockAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (_isMobileMode)
+                {
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private string GetNewYearCountdownText()
+    {
+        DateTime now = DateTime.Now;
+        if (now.Month == 1 && now.Day <= 7)
+        {
+            return $"С Новым {now.Year}!";
+        }
+
+        DateTime target = new DateTime(now.Year + 1, 1, 1, 0, 0, 0, DateTimeKind.Local);
+        TimeSpan left = target - now;
+        if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+        return $"{(int)left.TotalDays}д {left.Hours:00}:{left.Minutes:00}:{left.Seconds:00}";
+    }
+
+    private void MobileTogglePause()
+    {
+        _engine.TogglePause();
+        StateHasChanged();
+    }
+
+    private async Task MobileOpenTreeAsync()
+    {
+        _isSessionClosed = false;
+        _isConsoleIntroActive = false;
+        _isFadingOut = false;
+        _isConsoleMinimized = false;
+        _isTreeMinimized = false;
+        _isTreeWindowed = false;
+        _showDesktopWishNote = false;
+        _isWishesTerminalOpen = false;
+        _engine.State.IsTreeWindowed = false;
+        _isTreeRenderEnabled = true;
+        _activeWindow = "tree";
+        _engine.Initialize(TreeEngine.DefaultWidth, TreeEngine.DefaultHeight);
+        StateHasChanged();
+        await Task.Yield();
+        await JS.InvokeVoidAsync("treeTerminal.resize");
+        await JS.InvokeVoidAsync("treeTerminal.playAudio");
+        StartWishOfferTimer();
+    }
+
+    private async Task MobileSwitchToNewWishAsync()
+    {
+        _showDesktopWishNote = false;
+        await OpenWishesTerminalAsync();
+    }
+
     public void Dispose()
     {
         // _engine.OnSantaPassCompleted -= HandleSantaPassCompleted;
@@ -1121,6 +1708,8 @@
         _introCts?.Dispose();
         _wishOfferCts?.Cancel();
         _wishOfferCts?.Dispose();
+        _mobileClockCts?.Cancel();
+        _mobileClockCts?.Dispose();
         _dotNetRef?.Dispose();
     }
 }

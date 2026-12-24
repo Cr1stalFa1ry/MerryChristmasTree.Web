@@ -312,13 +312,17 @@ public static class BannerRenderer
         Func<float, float> getSurfaceY,
         float globalTime,
         int hoverCol,
-        int hoverRow)
+        int hoverRow,
+        float verticalShiftRatio = 0f)
     {
         if (!showWishOffer || buffer.Width < 36 || buffer.Height < 14) return;
 
         int centerX = buffer.Width / 2;
         float maxTreeHeight = buffer.Height * 0.75f;
         float maxTreeRadiusX = Math.Min(buffer.Width * 0.36f, maxTreeHeight * 0.92f);
+        maxTreeHeight = Math.Min(maxTreeHeight, maxTreeRadiusX / 0.92f);
+        int treeBaseY = (int)(buffer.Height * (0.85f - verticalShiftRatio)) + 2;
+        int starTopY = treeBaseY - (int)Math.Round(maxTreeHeight) - 1;
 
         int cycleIndex = (int)MathF.Floor(globalTime / WishStarCycleDuration);
         float cycleTime = globalTime % WishStarCycleDuration;
@@ -330,29 +334,52 @@ public static class BannerRenderer
         uint h2 = ((h1 >> 16) ^ h1) * 0x45d9f3bu;
 
         int treeHalf = (int)MathF.Ceiling(maxTreeRadiusX * 0.78f) + 5;
-        bool leftSide = (h1 & 1) == 0;
-        int minX = leftSide ? 8 : Math.Min(buffer.Width - 10, centerX + treeHalf);
-        int maxX = leftSide ? Math.Max(9, centerX - treeHalf - 5) : buffer.Width - 9;
-        if (maxX <= minX) return;
+        bool canFitLeft = (centerX - treeHalf - 5) >= 10;
+        bool canFitRight = (buffer.Width - 9) - (centerX + treeHalf) >= 2;
 
-        int cx = minX + (int)(h1 % (uint)(maxX - minX + 1));
-        int minY = 5;
-        int maxY = Math.Max(minY + 1, (int)MathF.Floor(getSurfaceY(cx)) - 4);
-        int cy = minY + (int)(h2 % (uint)(maxY - minY + 1));
-
-        bool isStarHovered = hoverRow >= cy - 2 && hoverRow <= cy + 2 &&
-                             hoverCol >= cx - 4 && hoverCol <= cx + 4;
-
-        for (int r = cy - 2; r <= cy + 2; r++)
+        int cx;
+        int cy;
+        if (canFitLeft || canFitRight)
         {
-            _hitboxes.Add(new HudHitbox("wish_open", cx - 4, cx + 4, r));
+            bool leftSide = (canFitLeft && canFitRight) ? ((h1 & 1) == 0) : canFitLeft;
+            int minX = leftSide ? 8 : Math.Min(buffer.Width - 10, centerX + treeHalf);
+            int maxX = leftSide ? Math.Max(9, centerX - treeHalf - 5) : buffer.Width - 9;
+            if (maxX <= minX) return;
+
+            cx = minX + (int)(h1 % (uint)(maxX - minX + 1));
+            int minY = 5;
+            int maxY = Math.Max(minY + 1, (int)MathF.Floor(getSurfaceY(cx)) - 4);
+            cy = minY + (int)(h2 % (uint)(maxY - minY + 1));
+        }
+        else
+        {
+            // Narrow portrait screen: place the full desktop-sized wish star cleanly in the open sky above the tree
+            int minX = 9;
+            int maxX = Math.Max(minX + 1, buffer.Width - 10);
+            cx = minX + (int)(h1 % (uint)(maxX - minX + 1));
+
+            int minY = Math.Clamp(7, 4, Math.Max(4, buffer.Height - 10));
+            int maxY = Math.Max(minY + 1, starTopY - 6);
+            if (maxY <= minY)
+            {
+                maxY = Math.Max(minY + 1, (int)MathF.Floor(getSurfaceY(cx)) - 6);
+            }
+            cy = minY + (int)(h2 % (uint)(maxY - minY + 1));
         }
 
-        float twinkle = 0.72f + 0.28f * MathF.Sin(globalTime * 5.0f);
-        float edgeFade = Math.Clamp(Math.Min(cycleTime, WishStarVisibleDuration - cycleTime) / 0.45f, 0.25f, 1.0f);
-        float sf = (isStarHovered ? 1.15f : 0.95f) * edgeFade;
+        bool isStarHovered = hoverRow >= cy - 2 && hoverRow <= cy + 2 &&
+                             hoverCol >= cx - 5 && hoverCol <= cx + 5;
 
-        // 1. Elliptical icy-cyan halo like StarRenderer
+        for (int r = cy - 3; r <= cy + 3; r++)
+        {
+            _hitboxes.Add(new HudHitbox("wish_open", cx - 5, cx + 5, r));
+        }
+
+        float twinkle = 0.86f + 0.14f * MathF.Sin(globalTime * 5.0f);
+        float edgeFade = Math.Clamp(Math.Min(cycleTime, WishStarVisibleDuration - cycleTime) / 0.45f, 0.35f, 1.0f);
+        float sf = (isStarHovered ? 1.35f : 1.18f) * edgeFade;
+
+        // 1. Bright soft-white halo with subtle icy-blue tint
         const int haloRx = 7;
         const int haloRy = 3;
         for (int dy = -haloRy; dy <= haloRy; dy++)
@@ -368,12 +395,12 @@ public static class BannerRenderer
                 float normDist = MathF.Sqrt((dx / (float)haloRx) * (dx / (float)haloRx) + (dy / (float)haloRy) * (dy / (float)haloRy));
                 if (normDist >= 1.0f) continue;
 
-                float falloff = MathF.Pow(1.0f - normDist, 1.35f) * twinkle * sf;
+                float falloff = MathF.Pow(1.0f - normDist, 1.2f) * twinkle * sf;
                 if (falloff < 0.06f) continue;
 
-                int rCol = Math.Clamp((int)(165 * falloff), 35, 240);
-                int gCol = Math.Clamp((int)(215 * MathF.Pow(falloff, 0.9f)), 65, 250);
-                int bCol = Math.Clamp((int)(255 * MathF.Pow(falloff, 0.75f)), 95, 255);
+                int rCol = Math.Clamp((int)(205 * falloff), 50, 240);
+                int gCol = Math.Clamp((int)(228 * MathF.Pow(falloff, 0.9f)), 72, 248);
+                int bCol = Math.Clamp((int)(252 * MathF.Pow(falloff, 0.8f)), 100, 255);
 
                 char haloChar = falloff switch
                 {
@@ -398,12 +425,12 @@ public static class BannerRenderer
                 if (px < 0 || px >= buffer.Width) continue;
 
                 float t = 1.0f - (step - 1f) / horizLen;
-                float fade = MathF.Pow(Math.Clamp(t, 0f, 1f), 1.15f) * twinkle * sf;
+                float fade = MathF.Pow(Math.Clamp(t, 0f, 1f), 1.05f) * twinkle * sf;
                 char rayChar = t > 0.65f ? '═' : (t > 0.35f ? '─' : (t > 0.15f ? '-' : '·'));
                 int rayColor = ColorRgb.Pack(
-                    Math.Clamp((int)(190 * fade), 45, 245),
-                    Math.Clamp((int)(230 * fade), 75, 252),
-                    Math.Clamp((int)(255 * fade), 110, 255));
+                    Math.Clamp((int)(215 * fade), 75, 248),
+                    Math.Clamp((int)(236 * fade), 98, 252),
+                    Math.Clamp((int)(255 * fade), 125, 255));
                 buffer.TrySetCell(px, cy, rayChar, rayColor, 3.8f);
             }
         }
@@ -418,12 +445,12 @@ public static class BannerRenderer
                 if (py < 0 || py >= buffer.Height) continue;
 
                 float t = 1.0f - (step - 0.5f) / vertLen;
-                float fade = MathF.Pow(Math.Clamp(t, 0f, 1f), 1.15f) * twinkle * sf;
+                float fade = MathF.Pow(Math.Clamp(t, 0f, 1f), 1.05f) * twinkle * sf;
                 char rayChar = t > 0.65f ? '║' : (t > 0.35f ? '│' : '·');
                 int rayColor = ColorRgb.Pack(
-                    Math.Clamp((int)(190 * fade), 45, 245),
-                    Math.Clamp((int)(230 * fade), 75, 252),
-                    Math.Clamp((int)(255 * fade), 110, 255));
+                    Math.Clamp((int)(215 * fade), 75, 248),
+                    Math.Clamp((int)(236 * fade), 98, 252),
+                    Math.Clamp((int)(255 * fade), 125, 255));
                 buffer.TrySetCell(cx, py, rayChar, rayColor, 3.8f);
             }
         }
@@ -431,12 +458,12 @@ public static class BannerRenderer
         // 4. Diagonal rays ("\/·")
         for (int step = 1; step <= 2; step++)
         {
-            float t = step == 1 ? 0.9f : 0.5f;
+            float t = step == 1 ? 0.96f : 0.58f;
             float fade = t * twinkle * sf;
             int diagColor = ColorRgb.Pack(
-                Math.Clamp((int)(180 * fade), 45, 240),
-                Math.Clamp((int)(220 * fade), 70, 250),
-                Math.Clamp((int)(255 * fade), 100, 255));
+                Math.Clamp((int)(205 * fade), 70, 240),
+                Math.Clamp((int)(228 * fade), 92, 248),
+                Math.Clamp((int)(252 * fade), 118, 255));
             char cMain = step == 1 ? '\\' : '·';
             char cAnti = step == 1 ? '/' : '·';
 
@@ -446,17 +473,14 @@ public static class BannerRenderer
             buffer.TrySetCell(cx + step * 2, cy + step, cMain, diagColor, 3.7f);
         }
 
-        // 5. Bright icy-white star core (depth 4.0 < Santa's 4.5 so Santa always flies in front)
-        int coreColor = ColorRgb.Pack(
-            Math.Clamp((int)(235 * sf + 20), 200, 255),
-            Math.Clamp((int)(245 * sf + 15), 220, 255),
-            255);
+        // 5. Luminous icy-white star core
+        int coreColor = ColorRgb.Pack(255, 255, 255);
         int coreGlowBg = isStarHovered
-            ? ColorRgb.Pack(65, 120, 190)
-            : ColorRgb.Pack(Math.Clamp((int)(40 * sf), 18, 70), Math.Clamp((int)(85 * sf), 35, 130), Math.Clamp((int)(135 * sf), 55, 185));
-        buffer.TrySetCell(cx - 1, cy, '─', ColorRgb.Pack(210, 240, 255), 4.0f, coreGlowBg);
-        buffer.TrySetCell(cx, cy, twinkle > 0.7f ? '★' : '✦', coreColor, 4.1f, coreGlowBg);
-        buffer.TrySetCell(cx + 1, cy, '─', ColorRgb.Pack(210, 240, 255), 4.0f, coreGlowBg);
+            ? ColorRgb.Pack(68, 108, 152)
+            : ColorRgb.Pack(Math.Clamp((int)(42 * sf), 22, 65), Math.Clamp((int)(68 * sf), 36, 100), Math.Clamp((int)(102 * sf), 52, 138));
+        buffer.TrySetCell(cx - 1, cy, '─', ColorRgb.Pack(228, 242, 255), 4.0f, coreGlowBg);
+        buffer.TrySetCell(cx, cy, twinkle > 0.85f ? '★' : '✦', coreColor, 4.1f, coreGlowBg);
+        buffer.TrySetCell(cx + 1, cy, '─', ColorRgb.Pack(228, 242, 255), 4.0f, coreGlowBg);
     }
 
     /// <summary>

@@ -9,6 +9,7 @@ public sealed class AppState
     public bool ShowHud { get; set; } = true;
     public bool ShowWishOffer { get; set; } = false;
     public bool IsTreeWindowed { get; set; } = false;
+    public bool IsMobileMode { get; set; } = false;
     public string? CustomWish { get; set; }
     public float WishSubmittedAt { get; set; } = -1f;
     public int PaletteIndex { get; private set; } = 0;

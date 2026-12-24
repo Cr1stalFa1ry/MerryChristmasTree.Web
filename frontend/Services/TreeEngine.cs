@@ -92,6 +92,9 @@ public sealed class TreeEngine
         // 1. Очистка буфера под новый кадр
         Buffer.PrepareFrame();
 
+        float verticalShift = State.IsMobileMode ? 0.14f : 0f;
+        Ground.SetVerticalShift(verticalShift, _rand);
+
         // 2. Земля и сугробы
         Ground.RenderGround(Buffer, dt);
 
@@ -99,7 +102,7 @@ public sealed class TreeEngine
         BannerRenderer.RenderBackgroundStars(Buffer, Ground.GetSurfaceY, State.GlobalTime);
 
         // 3. Ёлка, ленты, игрушки, подарки, звезда
-        Tree.RenderTree(Buffer, State.GrowthTime, State.GlobalTime);
+        Tree.RenderTree(Buffer, State.GrowthTime, State.GlobalTime, verticalShift);
 
         // 3.5. Дед Мороз на санях с пожеланием в небе (временно отключено)
         // if (BannerRenderer.RenderSantaSleighWithWish(Buffer, State.GlobalTime, State.WishSubmittedAt, State.CustomWish))
@@ -111,21 +114,24 @@ public sealed class TreeEngine
         // 4. Падающий снег
         Snow.UpdateAndRender(Buffer, Ground, State.GlobalTime, dt);
         
-        // 6. Нижний HUD (всегда вызывается, при ShowHud == false рисует кнопку восстановления)
-        BannerRenderer.RenderBottomHud(
-            Buffer,
-            Snow.UserWindOffset,
-            Snow.SnowDensityFactor,
-            State.IsPaused,
-            IsAudioMuted,
-            HasAudio,
-            IsCrtActive,
-            State.ShowHud,
-            HoverCol,
-            HoverRow);
+        if (!State.IsMobileMode)
+        {
+            // 6. Нижний HUD (всегда вызывается, при ShowHud == false рисует кнопку восстановления)
+            BannerRenderer.RenderBottomHud(
+                Buffer,
+                Snow.UserWindOffset,
+                Snow.SnowDensityFactor,
+                State.IsPaused,
+                IsAudioMuted,
+                HasAudio,
+                IsCrtActive,
+                State.ShowHud,
+                HoverCol,
+                HoverRow);
 
-        // 6.5. Кнопки управления и отсчёт до Нового года в левом верхнем углу
-        BannerRenderer.RenderTopLeftControlsAndCountdown(Buffer, State.GlobalTime, HoverCol, HoverRow, State.IsTreeWindowed);
+            // 6.5. Кнопки управления и отсчёт до Нового года в левом верхнем углу
+            BannerRenderer.RenderTopLeftControlsAndCountdown(Buffer, State.GlobalTime, HoverCol, HoverRow, State.IsTreeWindowed);
+        }
 
         // 6.6. Интерактивная ASCII-звезда для пожелания
         BannerRenderer.RenderWishTriggers(
@@ -134,7 +140,8 @@ public sealed class TreeEngine
             Ground.GetSurfaceY,
             State.GlobalTime,
             HoverCol,
-            HoverRow);
+            HoverRow,
+            verticalShift);
 
         // 7. Упаковка буфера в байтовый массив (8 байт на ячейку: char_lo, char_hi, fg_r, fg_g, fg_b, bg_r, bg_g, bg_b)
         int total = Width * Height;

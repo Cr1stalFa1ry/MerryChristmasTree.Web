@@ -23,18 +23,43 @@ public static class GetWishesEndpoint
         MerryChristmasWishDbContext dbContext,
         CancellationToken ct)
     {
+        if (query.From.HasValue && query.To.HasValue && query.From > query.To)
+        {
+            return Result.Failure(
+                Error.Validation("Wish.InvalidDateRange", "Дата 'from' не может быть позже даты 'to'."))
+                .ToHttpResult();
+        }
+
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
 
         var queryBased = dbContext.Wishes.AsNoTracking();
-        
+
+        if (!string.IsNullOrWhiteSpace(query.AuthorName))
+        {
+            var pattern = $"%{query.AuthorName.Trim()}%";
+            queryBased = queryBased.Where(w => EF.Functions.ILike(w.AuthorName, pattern));
+        }
+
+        if (query.From.HasValue)
+        {
+            var fromUtc = query.From.Value.ToUniversalTime();
+            queryBased = queryBased.Where(w => w.CreatedAt >= fromUtc);
+        }
+
+        if (query.To.HasValue)
+        {
+            var toUtc = query.To.Value.ToUniversalTime();
+            queryBased = queryBased.Where(w => w.CreatedAt <= toUtc);
+        }
+
         var wishes = await queryBased
             .OrderByDescending(w => w.CreatedAt)
             .ThenByDescending(w => w.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(ct);
-        
+
         return Result.Success(wishes).ToHttpResult();
     }
 
