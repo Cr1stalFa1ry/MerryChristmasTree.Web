@@ -241,6 +241,11 @@
                     <button type="button" class="textedit-page-btn" title="Следующая страница" aria-label="Следующая страница" disabled="@(!_wishHasNextPage || _isLoadingDesktopWishes)" @onclick="NextWishPageAsync">→</button>
                 </div>
                 <div class="textedit-toolbar-right">
+                    <button type="button"
+                            class="textedit-page-btn @(HasActiveWishFilters ? "active" : "")"
+                            @onclick="() => _showDesktopWishFilters = !_showDesktopWishFilters">
+                        Фильтры@(HasActiveWishFilters ? " •" : "")
+                    </button>
                     <select class="wish-pagesize-select" title="Записей на странице" aria-label="Записей на странице" value="@_wishPageSize" @onchange="OnWishPageSizeChangedAsync">
                         <option value="5">5 / стр.</option>
                         <option value="10">10 / стр.</option>
@@ -250,30 +255,33 @@
                     <span>@(_isLoadingDesktopWishes ? "Загрузка..." : $"{_desktopWishes.Count} зап.")</span>
                 </div>
             </div>
-            <form class="textedit-filters" @onsubmit="ApplyWishFiltersAsync" @onsubmit:preventDefault>
-                <input class="textedit-filter-input"
-                       type="text"
-                       maxlength="15"
-                       placeholder="Имя автора..."
-                       @bind="_wishFilterAuthor"
-                       @bind:event="oninput" />
-                <label class="textedit-filter-date">
-                    <span>от</span>
-                    <input class="textedit-filter-input" type="date" @bind="_wishFilterFrom" />
-                </label>
-                <label class="textedit-filter-date">
-                    <span>до</span>
-                    <input class="textedit-filter-input" type="date" @bind="_wishFilterTo" />
-                </label>
-                <button type="submit" class="textedit-page-btn">Найти</button>
-                @if (HasActiveWishFilters)
-                {
-                    <button type="button" class="textedit-page-btn" @onclick="ResetWishFiltersAsync">Сброс</button>
-                }
-            </form>
-            @if (!string.IsNullOrEmpty(_wishFilterError))
+            @if (_showDesktopWishFilters)
             {
-                <div class="textedit-filter-error">@_wishFilterError</div>
+                <form class="textedit-filters" @onsubmit="ApplyWishFiltersAsync" @onsubmit:preventDefault>
+                    <input class="textedit-filter-input"
+                           type="text"
+                           maxlength="15"
+                           placeholder="Имя автора..."
+                           @bind="_wishFilterAuthor"
+                           @bind:event="oninput" />
+                    <label class="textedit-filter-date">
+                        <span>от</span>
+                        <input class="textedit-filter-input" type="date" @bind="_wishFilterFrom" />
+                    </label>
+                    <label class="textedit-filter-date">
+                        <span>до</span>
+                        <input class="textedit-filter-input" type="date" @bind="_wishFilterTo" />
+                    </label>
+                    <button type="submit" class="textedit-page-btn">Найти</button>
+                    @if (HasActiveWishFilters)
+                    {
+                        <button type="button" class="textedit-page-btn" @onclick="ResetWishFiltersAsync">Сброс</button>
+                    }
+                </form>
+                @if (!string.IsNullOrEmpty(_wishFilterError))
+                {
+                    <div class="textedit-filter-error">@_wishFilterError</div>
+                }
             }
             <div class="textedit-body">
                 @if (_isLoadingDesktopWishes)
@@ -408,9 +416,6 @@
 
                         @if (_waitingForLaunchGesture)
                         {
-                            <div class="console-warn">
-                                <span class="console-warn-tag">[WARN]</span> Осторожно: может играть громкая музыка!
-                            </div>
                             <div class="console-ready-prompt">
                                 &gt; Tap anywhere to start <span class="console-cursor"></span>
                             </div>
@@ -463,9 +468,6 @@
 
                     @if (_waitingForLaunchGesture)
                     {
-                        <div class="console-warn">
-                            <span class="console-warn-tag">[WARN]</span> Осторожно: может играть громкая музыка!
-                        </div>
                         <div class="console-ready-prompt">
                             &gt; Press [ENTER] <span class="console-cursor"></span>
                         </div>
@@ -684,6 +686,7 @@
     private DateOnly? _wishFilterFrom;
     private DateOnly? _wishFilterTo;
     private bool _showMobileWishFilters = false;
+    private bool _showDesktopWishFilters = false;
     private string? _wishFilterError;
     private bool _isLoadingDesktopWishes = false;
     private int _wishPage = 1;
