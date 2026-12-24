@@ -9,11 +9,17 @@ public static class GetWishesEndpoint
 {
     public static RouteGroupBuilder MapWishesEndpoint(this RouteGroupBuilder builder)
     {
-        builder.MapGet("/api/wishes", GetWishes);
-        builder.MapGet("/api/wishes/random", GetRandomWish);
-        builder.MapGet("/api/wishes/random-pool", GetRandomWishPool);
-        builder.MapGet("/api/wishes/by-author", GetWishesByAuthorName);
-        builder.MapGet("/api/wishes/by-date", GetWishesByDate);
+        builder.MapGet("/api/wishes", GetWishes)
+            .RequireRateLimiting("api_read")
+            .CacheOutput("wishes_list");
+        builder.MapGet("/api/wishes/random", GetRandomWish)
+            .RequireRateLimiting("api_read");
+        builder.MapGet("/api/wishes/random-pool", GetRandomWishPool)
+            .RequireRateLimiting("api_read");
+        builder.MapGet("/api/wishes/by-author", GetWishesByAuthorName)
+            .RequireRateLimiting("api_read");
+        builder.MapGet("/api/wishes/by-date", GetWishesByDate)
+            .RequireRateLimiting("api_read");
         
         return builder;
     }
@@ -21,10 +27,13 @@ public static class GetWishesEndpoint
     private static async Task<IResult> GetWishes(
         [AsParameters] GetWishesQuery query,
         MerryChristmasWishDbContext dbContext,
+        ILoggerFactory loggerFactory,
         CancellationToken ct)
     {
         if (query.From.HasValue && query.To.HasValue && query.From > query.To)
         {
+            var logger = loggerFactory.CreateLogger("Wishes.Get");
+            logger.LogWarning("GetWishes validation failed: code=Wish.InvalidDateRange");
             return Result.Failure(
                 Error.Validation("Wish.InvalidDateRange", "Дата 'from' не может быть позже даты 'to'."))
                 .ToHttpResult();
@@ -124,10 +133,13 @@ public static class GetWishesEndpoint
     private static async Task<IResult> GetWishesByAuthorName(
         [AsParameters] GetWishesByAuthorQuery query,
         MerryChristmasWishDbContext dbContext,
+        ILoggerFactory loggerFactory,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(query.AuthorName))
         {
+            var logger = loggerFactory.CreateLogger("Wishes.GetByAuthor");
+            logger.LogWarning("GetWishesByAuthorName validation failed: code=Wish.EmptyAuthorName");
             return Result.Failure(
                 Error.Validation("Wish.EmptyAuthorName", "Укажите имя автора для поиска."))
                 .ToHttpResult();
@@ -153,10 +165,13 @@ public static class GetWishesEndpoint
     private static async Task<IResult> GetWishesByDate(
         [AsParameters] GetWishesByDateQuery query,
         MerryChristmasWishDbContext dbContext,
+        ILoggerFactory loggerFactory,
         CancellationToken ct)
     {
         if (query.From.HasValue && query.To.HasValue && query.From > query.To)
         {
+            var logger = loggerFactory.CreateLogger("Wishes.GetByDate");
+            logger.LogWarning("GetWishesByDate validation failed: code=Wish.InvalidDateRange");
             return Result.Failure(
                 Error.Validation("Wish.InvalidDateRange", "Дата 'from' не может быть позже даты 'to'."))
                 .ToHttpResult();

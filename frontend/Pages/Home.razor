@@ -556,6 +556,13 @@
         <div class="console-window @(_isWishesMaximized ? "maximized" : "")"
              @ref="_wishesWindowRef"
              @onpointerdown='() => FocusWindow("wishes")'>
+            <div class="error-snow-layer intro-snow-layer" aria-hidden="true">
+                @foreach (var flake in IntroSnowFlakes)
+                {
+                    <span class="ascii-snowflake"
+                          style="left: @flake.Left%; animation-duration: @flake.Duration; animation-delay: @flake.Delay; font-size: @flake.Size; opacity: @flake.Opacity;">@flake.Glyph</span>
+                }
+            </div>
             <div class="console-titlebar" @onclick:stopPropagation="true">
                 <div class="console-dots">
                     <button type="button" class="console-dot red" title="Закрыть" @onclick="CloseWishesTerminalAsync" @onclick:stopPropagation="true"></button>
@@ -569,7 +576,7 @@
                 <div>
                     <div class="console-prompt-line">
                         <span class="console-user">santa@northpole</span><span>:</span><span class="console-path">~/wishes</span><span>$</span>
-                        <span class="console-cmd">nano new_year_wishes.txt</span>
+                        <span class="console-cmd">./make_wish.sh</span>
                     </div>
 
                     <div class="console-output">

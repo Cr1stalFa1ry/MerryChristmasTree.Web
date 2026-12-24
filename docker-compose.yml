@@ -1,7 +1,14 @@
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-merry_christmas_wishes}
       POSTGRES_USER: ${POSTGRES_USER:-app_user}
@@ -19,6 +26,7 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       db:
         condition: service_healthy
@@ -32,6 +40,7 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "80:80"
       - "443:443"
@@ -42,7 +51,33 @@ services:
     depends_on:
       - app
 
+  beszel:
+    image: henrygd/beszel:latest
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      # Accessible only locally / via SSH tunnel (ssh -L 8090:localhost:8090 root@SERVER_IP)
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - beszel_data:/beszel_data
+
+  beszel-agent:
+    image: henrygd/beszel-agent:latest
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      LISTEN: 45876
+      KEY: "${BESZEL_KEY:-}"
+      TOKEN: "${BESZEL_TOKEN:-}"
+      HUB_URL: "http://127.0.0.1:8090"
+    depends_on:
+      - beszel
+
 volumes:
   postgres_data:
   caddy_data:
   caddy_config:
+  beszel_data:
