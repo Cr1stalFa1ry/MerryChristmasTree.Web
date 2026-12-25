@@ -32,26 +32,377 @@
         }
     }
 
+    let crtBulgeTimer = null;
+    let lastBulgeW = 0;
+    let lastBulgeH = 0;
+    let crtRemapperInstalled = false;
+    const crtRemappedEvents = new WeakSet();
+
+    const CRT_CORNER = 0.30;
+    const CRT_BULGE = 0.45;
+    const CRT_MAX_DISP = 0.32;
+    const CRT_CURVE_RATIO = 0.065;
+
+    function clampByte(val) {
+        return Math.max(0, Math.min(255, Math.round(val)));
+    }
+
+    function computeCrtDisplacement(u, v) {
+        const u2 = u * u;
+        const v2 = v * v;
+        const bulge = (1 - u2) * (1 - v2);
+        return {
+            dx: u * (CRT_CORNER * v2 - CRT_BULGE * bulge),
+            dy: v * (CRT_CORNER * u2 - CRT_BULGE * bulge)
+        };
+    }
+
+    function getCrtBulgeScale(w, h) {
+        return Math.round(Math.min(w, h) * CRT_CURVE_RATIO * CRT_MAX_DISP * 2);
+    }
+
+    // Safari (WebKit) ignores/misaligns SVG feDisplacementMap filters over HTML layers,
+    // so keep CRT color/scanline/grille modes enabled there without geometric curvature or coordinate remapping.
+    const isCrtCurveSupported = (() => {
+        const ua = navigator.userAgent || '';
+        const isSafari = /Safari/i.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Opera|Firefox|FxiOS|YaBrowser|Brave/i.test(ua);
+        return !isSafari;
+    })();
+
+    function isCrtCurveActive() {
+        return isCrtCurveSupported && window.innerWidth > 768 && !!document.querySelector('.crt-viewport.crt-curved');
+    }
+
+    function getCrtSourcePoint(vx, vy) {
+        const w = Math.max(1, window.innerWidth);
+        const h = Math.max(1, window.innerHeight);
+        const u = w > 1 ? (vx / (w - 1)) * 2 - 1 : 0;
+        const v = h > 1 ? (vy / (h - 1)) * 2 - 1 : 0;
+        const { dx, dy } = computeCrtDisplacement(u, v);
+        const r = clampByte(128 + (dx / CRT_MAX_DISP) * 127);
+        const g = clampByte(128 + (dy / CRT_MAX_DISP) * 127);
+        const scale = getCrtBulgeScale(w, h);
+        return {
+            x: vx + scale * (r / 255 - 0.5),
+            y: vy + scale * (g / 255 - 0.5),
+            w,
+            h
+        };
+    }
+
+    function dispatchRemappedPointer(type, sourceEvent, target, sx, sy) {
+        const init = {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            clientX: sx,
+            clientY: sy,
+            screenX: sourceEvent.screenX,
+            screenY: sourceEvent.screenY,
+            button: sourceEvent.button,
+            buttons: sourceEvent.buttons,
+            detail: sourceEvent.detail,
+            ctrlKey: sourceEvent.ctrlKey,
+            shiftKey: sourceEvent.shiftKey,
+            altKey: sourceEvent.altKey,
+            metaKey: sourceEvent.metaKey
+        };
+        let evt;
+        if (type.startsWith('pointer') && typeof PointerEvent === 'function') {
+            evt = new PointerEvent(type, {
+                ...init,
+                pointerId: sourceEvent.pointerId,
+                pointerType: sourceEvent.pointerType || 'mouse',
+                isPrimary: sourceEvent.isPrimary
+            });
+        } else {
+            evt = new MouseEvent(type, init);
+        }
+        crtRemappedEvents.add(evt);
+        target.dispatchEvent(evt);
+    }
+
+    function installCrtPointerRemapper() {
+        if (crtRemapperInstalled) return;
+        crtRemapperInstalled = true;
+
+        const interactiveSelector = 'button, a, [role="button"], input, select, textarea, label';
+        const handleEvent = (e) => {
+            if (!e.isTrusted || crtRemappedEvents.has(e) || !isCrtCurveActive()) return;
+
+            const src = getCrtSourcePoint(e.clientX, e.clientY);
+            if (src.x < 0 || src.y < 0 || src.x >= src.w || src.y >= src.h) {
+                if (e.type === 'click' || e.type === 'dblclick' || e.type === 'mousedown' || e.type === 'pointerdown') {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                }
+                return;
+            }
+
+            const realTarget = document.elementFromPoint(src.x, src.y);
+            if (!realTarget) return;
+
+            if (e.type === 'click') {
+                const clickTarget = realTarget.closest(interactiveSelector) || realTarget;
+                const origInteractive = e.target && e.target.closest ? e.target.closest(interactiveSelector) : null;
+                if (clickTarget !== canvas && (realTarget === e.target || (origInteractive && origInteractive === clickTarget))) {
+                    return;
+                }
+
+                e.preventDefault();
+                e.stopImmediatePropagation();
+
+                if (clickTarget !== canvas && typeof clickTarget.click === 'function') {
+                    const tag = clickTarget.tagName;
+                    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+                        clickTarget.focus();
+                        if (tag === 'SELECT' && typeof clickTarget.showPicker === 'function') {
+                            try { clickTarget.showPicker(); } catch { }
+                        }
+                    }
+                    clickTarget.click();
+                } else {
+                    dispatchRemappedPointer('click', e, realTarget, src.x, src.y);
+                }
+                return;
+            }
+
+            if (realTarget === e.target) return;
+
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            dispatchRemappedPointer(e.type, e, realTarget, src.x, src.y);
+        };
+
+        // Only remap click/dblclick edge misses — never intercept pointerdown/pointerup/mousedown/mouseup
+        // so native setPointerCapture, window dragging/resizing, focus, and :active states stay intact.
+        for (const eventType of ['click', 'dblclick']) {
+            document.addEventListener(eventType, handleEvent, true);
+        }
+
+        // Sync visual hover highlight & cursor in curved CRT mode so buttons light up directly under the cursor
+        let lastHoverEl = null;
+        let lastHoverDots = null;
+        let lastHoverWasCanvas = false;
+
+        const clearCrtHover = () => {
+            if (lastHoverEl) {
+                lastHoverEl.classList.remove('crt-hover');
+                lastHoverEl = null;
+            }
+            if (lastHoverDots) {
+                lastHoverDots.classList.remove('crt-hover');
+                lastHoverDots = null;
+            }
+            const vp = document.querySelector('.crt-viewport');
+            if (vp && vp.style.cursor) {
+                vp.style.cursor = '';
+            }
+            if (lastHoverWasCanvas) {
+                lastHoverWasCanvas = false;
+                if (canvas) canvas.style.cursor = 'default';
+                if (dotNetRef) {
+                    try { dotNetRef.invokeMethod('OnCanvasHover', -1, -1); } catch { }
+                }
+            }
+        };
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isCrtCurveActive()) {
+                clearCrtHover();
+                return;
+            }
+
+            const src = getCrtSourcePoint(e.clientX, e.clientY);
+            if (src.x < 0 || src.y < 0 || src.x >= src.w || src.y >= src.h) {
+                clearCrtHover();
+                return;
+            }
+
+            const realTarget = document.elementFromPoint(src.x, src.y);
+            let hoverEl = realTarget && realTarget.closest ? realTarget.closest(interactiveSelector) : null;
+            if (hoverEl && hoverEl.disabled) hoverEl = null;
+
+            const hoverDots = realTarget && realTarget.closest ? realTarget.closest('.console-dots') : null;
+
+            if (hoverEl !== lastHoverEl) {
+                if (lastHoverEl) lastHoverEl.classList.remove('crt-hover');
+                if (hoverEl) hoverEl.classList.add('crt-hover');
+                lastHoverEl = hoverEl;
+            }
+            if (hoverDots !== lastHoverDots) {
+                if (lastHoverDots) lastHoverDots.classList.remove('crt-hover');
+                if (hoverDots) hoverDots.classList.add('crt-hover');
+                lastHoverDots = hoverDots;
+            }
+
+            const vp = document.querySelector('.crt-viewport.crt-curved');
+            if (realTarget === canvas && canvas && dotNetRef) {
+                lastHoverWasCanvas = true;
+                const rect = canvas.getBoundingClientRect();
+                const col = Math.floor((src.x - rect.left) / cellW);
+                const row = Math.floor((src.y - rect.top) / cellH);
+                let isCanvasHovering = false;
+                try {
+                    isCanvasHovering = dotNetRef.invokeMethod('OnCanvasHover', col, row);
+                } catch { }
+                canvas.style.cursor = isCanvasHovering ? 'pointer' : 'default';
+                if (vp) vp.style.cursor = isCanvasHovering ? 'pointer' : '';
+            } else {
+                if (lastHoverWasCanvas) {
+                    lastHoverWasCanvas = false;
+                    if (canvas) canvas.style.cursor = 'default';
+                    if (dotNetRef) {
+                        try { dotNetRef.invokeMethod('OnCanvasHover', -1, -1); } catch { }
+                    }
+                }
+                if (vp) {
+                    if (hoverEl) {
+                        const tag = hoverEl.tagName;
+                        vp.style.cursor = (tag === 'INPUT' || tag === 'TEXTAREA') ? 'text' : 'pointer';
+                    } else {
+                        vp.style.cursor = '';
+                    }
+                }
+            }
+        }, { passive: true });
+
+        document.addEventListener('mouseleave', clearCrtHover);
+    }
+
+    function buildCrtBulge(force) {
+        if (!isCrtCurveSupported || window.innerWidth <= 768) return;
+        const w = Math.max(1, Math.round(window.innerWidth));
+        const h = Math.max(1, Math.round(window.innerHeight));
+        const existingFilter = document.getElementById('crt-bulge');
+        if (!force && existingFilter && w === lastBulgeW && h === lastBulgeH) return;
+
+        lastBulgeW = w;
+        lastBulgeH = h;
+
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const xlinkNS = 'http://www.w3.org/1999/xlink';
+
+        let host = document.getElementById('crt-svg-host');
+        if (!host) {
+            host = document.createElementNS(svgNS, 'svg');
+            host.setAttribute('id', 'crt-svg-host');
+            host.setAttribute('width', '1');
+            host.setAttribute('height', '1');
+            host.setAttribute('aria-hidden', 'true');
+            host.style.cssText = 'position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;pointer-events:none;';
+            const defs = document.createElementNS(svgNS, 'defs');
+            defs.setAttribute('id', 'crt-svg-defs');
+            host.appendChild(defs);
+            document.body.prepend(host);
+        }
+
+        const defs = document.getElementById('crt-svg-defs');
+        if (!defs) return;
+
+        const mapSize = 1024;
+        const off = document.createElement('canvas');
+        off.width = mapSize;
+        off.height = mapSize;
+        const octx = off.getContext('2d');
+        const img = octx.createImageData(mapSize, mapSize);
+        const data = img.data;
+
+        // Normalized spherical CRT glass displacement map centered at 128:
+        // Uses the full 0..255 R/G dynamic range to reduce quantization grain on text.
+        for (let y = 0; y < mapSize; y++) {
+            const v = (y / (mapSize - 1)) * 2 - 1;
+            for (let x = 0; x < mapSize; x++) {
+                const u = (x / (mapSize - 1)) * 2 - 1;
+                const { dx, dy } = computeCrtDisplacement(u, v);
+                const idx = (y * mapSize + x) * 4;
+                data[idx] = clampByte(128 + (dx / CRT_MAX_DISP) * 127);
+                data[idx + 1] = clampByte(128 + (dy / CRT_MAX_DISP) * 127);
+                data[idx + 2] = 128;
+                data[idx + 3] = 255;
+            }
+        }
+
+        octx.putImageData(img, 0, 0);
+        const url = off.toDataURL('image/png');
+
+        const old = document.getElementById('crt-bulge');
+        if (old) old.remove();
+
+        const filter = document.createElementNS(svgNS, 'filter');
+        filter.setAttribute('id', 'crt-bulge');
+        filter.setAttribute('filterUnits', 'userSpaceOnUse');
+        filter.setAttribute('primitiveUnits', 'userSpaceOnUse');
+        filter.setAttribute('x', '0');
+        filter.setAttribute('y', '0');
+        filter.setAttribute('width', String(w));
+        filter.setAttribute('height', String(h));
+        filter.setAttribute('color-interpolation-filters', 'sRGB');
+
+        const feImage = document.createElementNS(svgNS, 'feImage');
+        feImage.setAttribute('x', '0');
+        feImage.setAttribute('y', '0');
+        feImage.setAttribute('width', String(w));
+        feImage.setAttribute('height', String(h));
+        feImage.setAttribute('preserveAspectRatio', 'none');
+        feImage.setAttribute('result', 'map');
+        feImage.setAttribute('href', url);
+        feImage.setAttributeNS(xlinkNS, 'xlink:href', url);
+
+        const disp = document.createElementNS(svgNS, 'feDisplacementMap');
+        disp.setAttribute('in', 'SourceGraphic');
+        disp.setAttribute('in2', 'map');
+        disp.setAttribute('scale', String(getCrtBulgeScale(w, h)));
+        disp.setAttribute('xChannelSelector', 'R');
+        disp.setAttribute('yChannelSelector', 'G');
+
+        filter.appendChild(feImage);
+        filter.appendChild(disp);
+        defs.appendChild(filter);
+    }
+
+    function scheduleCrtBulgeRebuild() {
+        if (!isCrtCurveSupported || window.innerWidth <= 768) return;
+        if (crtBulgeTimer) clearTimeout(crtBulgeTimer);
+        crtBulgeTimer = setTimeout(() => buildCrtBulge(false), 120);
+    }
+
     window.treeTerminal = {
+        isCrtCurveSupported: function () {
+            return isCrtCurveSupported;
+        },
+
+        ensureCrtBulge: function () {
+            if (!isCrtCurveSupported) return;
+            buildCrtBulge(false);
+        },
+
         init: function (canvasElement, audioElement, dotNetReference) {
             canvas = canvasElement;
             ctx = canvas.getContext('2d', { alpha: false });
             audio = audioElement;
             dotNetRef = dotNetReference;
 
+            if (isCrtCurveSupported) {
+                buildCrtBulge(true);
+                installCrtPointerRemapper();
+            }
             lastIsMobile = null;
             this.resize();
             checkAndSyncMobileMode();
-            window.addEventListener('resize', () => this.resize());
+            window.addEventListener('resize', () => {
+                this.resize();
+                scheduleCrtBulgeRebuild();
+            });
             window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 120));
 
             // Ensure container receives keyboard events immediately
             const container = document.getElementById('main-container');
             if (container) container.focus();
 
-            // Mouse hover hit-testing inside the terminal
+            // Mouse hover hit-testing inside the terminal (skipped in curved CRT mode where document mousemove handles it)
             canvas.addEventListener('mousemove', (e) => {
-                if (!dotNetRef) return;
+                if (!dotNetRef || isCrtCurveActive()) return;
                 const rect = canvas.getBoundingClientRect();
                 const col = Math.floor((e.clientX - rect.left) / cellW);
                 const row = Math.floor((e.clientY - rect.top) / cellH);
@@ -83,9 +434,12 @@
                     return;
                 }
 
+                const pt = (isCrtCurveActive() && !crtRemappedEvents.has(e))
+                    ? getCrtSourcePoint(e.clientX, e.clientY)
+                    : { x: e.clientX, y: e.clientY };
                 const rect = canvas.getBoundingClientRect();
-                const col = Math.floor((e.clientX - rect.left) / cellW);
-                const row = Math.floor((e.clientY - rect.top) / cellH);
+                const col = Math.floor((pt.x - rect.left) / cellW);
+                const row = Math.floor((pt.y - rect.top) / cellH);
 
                 try {
                     const action = dotNetRef.invokeMethod('OnCanvasClick', col, row);
@@ -373,6 +727,7 @@
             let grabOffsetY = 0;
 
             titlebar.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0) return;
                 if (e.target && e.target.closest && e.target.closest('.console-dot')) return;
                 if (windowEl.classList.contains('maximized')) return;
                 if (windowEl.classList.contains('app-container') && !windowEl.classList.contains('windowed')) return;
@@ -392,11 +747,17 @@
                 isDragging = true;
                 grabOffsetX = e.clientX - rect.left;
                 grabOffsetY = e.clientY - rect.top;
-                titlebar.setPointerCapture(e.pointerId);
+                try { titlebar.setPointerCapture(e.pointerId); } catch { }
             });
 
-            titlebar.addEventListener('pointermove', (e) => {
+            const endDrag = () => { isDragging = false; };
+
+            window.addEventListener('pointermove', (e) => {
                 if (!isDragging) return;
+                if ((e.buttons & 1) === 0) {
+                    endDrag();
+                    return;
+                }
                 const minTop = 28; // keep below OS menubar
                 // Clamp the pointer coordinates to the desktop bounds (windows themselves may extend past left/right/bottom edges)
                 const clampedX = Math.max(0, Math.min(window.innerWidth, e.clientX));
@@ -407,9 +768,9 @@
                 windowEl.style.top = `${newTop}px`;
             });
 
-            const endDrag = () => { isDragging = false; };
-            titlebar.addEventListener('pointerup', endDrag);
-            titlebar.addEventListener('pointercancel', endDrag);
+            window.addEventListener('pointerup', endDrag);
+            window.addEventListener('pointercancel', endDrag);
+            window.addEventListener('blur', endDrag);
         },
 
         clearCanvas: function () {
@@ -450,6 +811,7 @@
             let anchorTop = 0;
 
             handle.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0) return;
                 if (windowEl.classList.contains('maximized')) return;
                 if (windowEl.classList.contains('app-container') && !windowEl.classList.contains('windowed')) return;
                 e.stopPropagation();
@@ -471,11 +833,17 @@
                 startY = e.clientY;
                 startW = rect.width;
                 startH = rect.height;
-                handle.setPointerCapture(e.pointerId);
+                try { handle.setPointerCapture(e.pointerId); } catch { }
             });
 
-            handle.addEventListener('pointermove', (e) => {
+            const endResize = () => { isResizing = false; };
+
+            window.addEventListener('pointermove', (e) => {
                 if (!isResizing) return;
+                if ((e.buttons & 1) === 0) {
+                    endResize();
+                    return;
+                }
                 const minW = 380;
                 const minH = 260;
                 const maxW = Math.max(minW, window.innerWidth - anchorLeft);
@@ -489,9 +857,9 @@
                 }
             });
 
-            const endResize = () => { isResizing = false; };
-            handle.addEventListener('pointerup', endResize);
-            handle.addEventListener('pointercancel', endResize);
+            window.addEventListener('pointerup', endResize);
+            window.addEventListener('pointercancel', endResize);
+            window.addEventListener('blur', endResize);
         }
     };
 })();

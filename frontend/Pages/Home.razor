@@ -6,11 +6,29 @@
 
 <PageTitle>🎄 Merry Christmas Tree</PageTitle>
 
+<div class="crt-viewport @GetViewportCrtClass()">
+<div class="crt-stage">
+@if (!_isMobileMode && _desktopCrtMode > 0)
+{
+    <div class="screenitron-inner-fx @GetDesktopCrtCssClass()" aria-hidden="true">
+        <div class="screenitron-scanlines"></div>
+        <div class="screenitron-grille"></div>
+        <div class="screenitron-sweep"></div>
+    </div>
+}
+
 @if (_isSessionClosed || (_isConsoleIntroActive && !_isFadingOut) || _isWishesTerminalOpen || _isTreeMinimized || _isTreeWindowed)
 {
     @if (_isMobileMode)
     {
         <div class="mobile-home" style="@DesktopBackgroundStyle">
+            <div class="error-snow-layer intro-snow-layer" aria-hidden="true">
+                @foreach (var flake in IntroSnowFlakes)
+                {
+                    <span class="ascii-snowflake"
+                          style="left: @flake.Left%; animation-duration: @flake.Duration; animation-delay: @flake.Delay; font-size: @flake.Size; opacity: @flake.Opacity;">@flake.Glyph</span>
+                }
+            </div>
             <div class="mobile-statusbar">
                 <span class="mobile-statusbar-time">@DateTime.Now.ToString("HH:mm")</span>
                 <span class="mobile-statusbar-brand">❄ NorthPole</span>
@@ -42,11 +60,67 @@
     else
     {
     <div class="desktop-screen" style="@DesktopBackgroundStyle" @onclick="ClearDesktopSelection">
+        <div class="error-snow-layer intro-snow-layer" aria-hidden="true">
+            @foreach (var flake in IntroSnowFlakes)
+            {
+                <span class="ascii-snowflake"
+                      style="left: @flake.Left%; animation-duration: @flake.Duration; animation-delay: @flake.Delay; font-size: @flake.Size; opacity: @flake.Opacity;">@flake.Glyph</span>
+            }
+        </div>
         <div class="desktop-menubar">
             <div class="desktop-menubar-left">
                 <span class="desktop-menubar-brand">❄ NorthPole OS</span>
             </div>
-            <div>@DateTime.Now.ToString("ddd HH:mm")</div>
+            <div class="desktop-menubar-right">
+                <div class="desktop-cc-wrap" @onclick:stopPropagation="true">
+                    <button type="button"
+                            class="desktop-menubar-cc-btn @(_isCrtMenuOpen || _desktopCrtMode > 0 ? "active" : "")"
+                            title="Пункт управления: монитор CRT"
+                            aria-label="Пункт управления: монитор CRT"
+                            @onclick="ToggleCrtMenu">
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                            <rect x="1.5" y="2.5" width="13" height="4.5" rx="2.25" stroke="currentColor" stroke-width="1.3" />
+                            <circle cx="11.5" cy="4.75" r="1.4" fill="currentColor" />
+                            <rect x="1.5" y="9" width="13" height="4.5" rx="2.25" stroke="currentColor" stroke-width="1.3" />
+                            <circle cx="4.5" cy="11.25" r="1.4" fill="currentColor" />
+                        </svg>
+                        @if (_desktopCrtMode > 0)
+                        {
+                            <span class="cc-btn-dot"></span>
+                        }
+                    </button>
+
+                    @if (_isCrtMenuOpen)
+                    {
+                        <div class="desktop-cc-popover">
+                            <div class="cc-header">Монитор CRT</div>
+                            <button type="button" class="cc-mode-item @(_desktopCrtMode == 0 ? "selected" : "")" @onclick="() => SetDesktopCrtModeAsync(0)">
+                                <span>Выкл</span>
+                                <span class="cc-check">@(_desktopCrtMode == 0 ? "✓" : "")</span>
+                            </button>
+                            <button type="button" class="cc-mode-item @(_desktopCrtMode == 1 ? "selected" : "")" @onclick="() => SetDesktopCrtModeAsync(1)">
+                                <span>Arcade</span>
+                                <span class="cc-check">@(_desktopCrtMode == 1 ? "✓" : "")</span>
+                            </button>
+                            <button type="button" class="cc-mode-item @(_desktopCrtMode == 2 ? "selected" : "")" @onclick="() => SetDesktopCrtModeAsync(2)">
+                                <span>Green</span>
+                                <span class="cc-check">@(_desktopCrtMode == 2 ? "✓" : "")</span>
+                            </button>
+                            @if (_isCrtCurveSupported)
+                            {
+                                <div class="cc-divider"></div>
+                                <button type="button" class="cc-toggle-row" @onclick="ToggleDesktopCrtCurvedAsync">
+                                    <span>Выпуклый экран</span>
+                                    <span class="cc-switch @(_desktopCrtCurved ? "on" : "")">
+                                        <span class="cc-switch-knob"></span>
+                                    </span>
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+                <span>@DateTime.Now.ToString("ddd HH:mm")</span>
+            </div>
         </div>
 
         <div class="desktop-area">
@@ -320,11 +394,9 @@
     {
         <div class="mobile-tree-topbar" @onclick:stopPropagation="true">
             <button type="button" class="mobile-circle-btn floating left" aria-label="Домой" @onclick="CloseSessionAsync">←</button>
-            <div class="mobile-countdown-pill center">@GetNewYearCountdownText()</div>
-            <span class="mobile-nav-spacer right"></span>
         </div>
     }
-    else if (_isTreeWindowed && !_isConsoleIntroActive && !_isWishesTerminalOpen && !_isSessionClosed && !_isTreeMinimized)
+    else if (_isTreeWindowed && !_isConsoleIntroActive && !_isSessionClosed && !_isTreeMinimized)
     {
         <div class="console-titlebar" @onclick:stopPropagation="true">
             <div class="console-dots">
@@ -647,6 +719,16 @@
 
 <!-- Hidden native audio element -->
 <audio id="bg-audio" loop src="Wham_Last_Christmas.mp3" preload="auto" @ref="_audioRef"></audio>
+</div>
+</div>
+
+@if (!_isMobileMode && _desktopCrtMode > 0)
+{
+    <div class="screenitron-outer-bezel @GetDesktopCrtCssClass() @(_desktopCrtCurved ? "is-curved" : "")" aria-hidden="true">
+        <div class="screenitron-glass"></div>
+        <div class="screenitron-vignette"></div>
+    </div>
+}
 
 @code {
     private const string IntroCommand = "run christmas";
@@ -667,6 +749,10 @@
     private bool _isMobileMode = false;
 
     private bool _isCrtActive = false;
+    private int _desktopCrtMode = 0; // 0=OFF, 1=Arcade, 2=Green
+    private bool _desktopCrtCurved = true;
+    private bool _isCrtCurveSupported = true;
+    private bool _isCrtMenuOpen = false;
     private bool _isConsoleIntroActive = true;
     private bool _isTreeRenderEnabled = false;
     private bool _isFadingOut = false;
@@ -853,6 +939,12 @@
                 _canvasRef,
                 _audioRef,
                 _dotNetRef);
+
+            _isCrtCurveSupported = await JS.InvokeAsync<bool>("treeTerminal.isCrtCurveSupported");
+            if (!_isCrtCurveSupported)
+            {
+                _desktopCrtCurved = false;
+            }
 
             // Загрузка пула пожеланий для Деда Мороза (временно отключено)
             // string? savedWish = null;
@@ -1094,6 +1186,7 @@
     private void ClearDesktopSelection()
     {
         _selectedDesktopIcon = null;
+        _isCrtMenuOpen = false;
     }
 
     private async Task LaunchOrRestoreShellAsync()
@@ -1317,14 +1410,27 @@
         _introCts?.Cancel();
         _wishOfferCts?.Cancel();
         _isTreeRenderEnabled = false;
-        _isWishesTerminalOpen = false;
         _isConsoleIntroActive = false;
         _isConsoleMinimized = false;
-        _isWishesMinimized = false;
         _isTreeMinimized = false;
         _isTreeWindowed = false;
         _engine.State.IsTreeWindowed = false;
-        _isSessionClosed = true;
+
+        if (_isWishesTerminalOpen)
+        {
+            // Keep the wishes window open independently on top of the desktop
+            _wishesOpenedFromDesktop = true;
+            _isSessionClosed = false;
+            if (!_isWishesMinimized)
+            {
+                _activeWindow = "wishes";
+            }
+        }
+        else
+        {
+            _isSessionClosed = true;
+        }
+
         StateHasChanged();
         await JS.InvokeVoidAsync("treeTerminal.stopAudio");
         await JS.InvokeVoidAsync("treeTerminal.clearCanvas");
@@ -1499,6 +1605,44 @@
     {
         bool muted = await JS.InvokeAsync<bool>("treeTerminal.toggleMute");
         _engine.IsAudioMuted = muted;
+    }
+
+    private void ToggleCrtMenu()
+    {
+        _isCrtMenuOpen = !_isCrtMenuOpen;
+    }
+
+    private async Task SetDesktopCrtModeAsync(int mode)
+    {
+        _desktopCrtMode = mode;
+        if (!_isMobileMode && _desktopCrtMode > 0 && _desktopCrtCurved && _isCrtCurveSupported)
+        {
+            await JS.InvokeVoidAsync("treeTerminal.ensureCrtBulge");
+        }
+    }
+
+    private async Task ToggleDesktopCrtCurvedAsync()
+    {
+        if (!_isCrtCurveSupported) return;
+        _desktopCrtCurved = !_desktopCrtCurved;
+        if (!_isMobileMode && _desktopCrtMode > 0 && _desktopCrtCurved)
+        {
+            await JS.InvokeVoidAsync("treeTerminal.ensureCrtBulge");
+        }
+    }
+
+    private string GetDesktopCrtCssClass() => _desktopCrtMode switch
+    {
+        1 => "mode-arcade",
+        2 => "mode-green",
+        _ => string.Empty
+    };
+
+    private string GetViewportCrtClass()
+    {
+        if (_isMobileMode || _desktopCrtMode == 0) return string.Empty;
+        string modeClass = GetDesktopCrtCssClass();
+        return (_desktopCrtCurved && _isCrtCurveSupported) ? $"{modeClass} crt-curved" : modeClass;
     }
 
     private async Task ToggleCrt()

@@ -190,11 +190,13 @@ html, body {
     transition: transform 0.12s ease, color 0.12s ease, filter 0.12s ease;
 }
 
-.console-dots:hover .console-dot {
+.crt-viewport:not(.crt-curved) .console-dots:hover .console-dot,
+.crt-viewport.crt-curved .console-dots.crt-hover .console-dot {
     color: rgba(20, 24, 34, 0.85);
 }
 
-.console-dot:hover {
+.crt-viewport:not(.crt-curved) .console-dot:hover,
+.crt-viewport.crt-curved .console-dot.crt-hover {
     transform: scale(1.12);
     filter: brightness(1.1);
 }
@@ -339,7 +341,8 @@ html, body {
     transition: background 0.15s ease, color 0.15s ease;
 }
 
-.wish-offer-btn:hover {
+.crt-viewport:not(.crt-curved) .wish-offer-btn:hover,
+.crt-viewport.crt-curved .wish-offer-btn.crt-hover {
     background: #7aa2f7;
     color: #0d111a;
 }
@@ -355,7 +358,8 @@ html, body {
     line-height: 1;
 }
 
-.wish-offer-close:hover {
+.crt-viewport:not(.crt-curved) .wish-offer-close:hover,
+.crt-viewport.crt-curved .wish-offer-close.crt-hover {
     color: #ff5f56;
 }
 
@@ -411,7 +415,8 @@ html, body {
     transition: background 0.15s ease, color 0.15s ease;
 }
 
-.wish-btn:hover {
+.crt-viewport:not(.crt-curved) .wish-btn:hover,
+.crt-viewport.crt-curved .wish-btn.crt-hover {
     background: #7aa2f7;
     color: #0d111a;
 }
@@ -421,7 +426,8 @@ html, body {
     color: #8b9bb4;
 }
 
-.wish-btn.secondary:hover {
+.crt-viewport:not(.crt-curved) .wish-btn.secondary:hover,
+.crt-viewport.crt-curved .wish-btn.secondary.crt-hover {
     background: rgba(255, 255, 255, 0.08);
     color: #d8e2ec;
 }
@@ -502,7 +508,8 @@ html, body {
     transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
 }
 
-.desktop-icon:hover {
+.crt-viewport:not(.crt-curved) .desktop-icon:hover,
+.crt-viewport.crt-curved .desktop-icon.crt-hover {
     background: rgba(122, 162, 247, 0.14);
     border-color: rgba(122, 162, 247, 0.35);
     transform: translateY(-2px);
@@ -535,7 +542,8 @@ html, body {
     transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.minimized-pill:hover {
+.crt-viewport:not(.crt-curved) .minimized-pill:hover,
+.crt-viewport.crt-curved .minimized-pill.crt-hover {
     background: rgba(41, 53, 90, 0.95);
     border-color: #7aa2f7;
 }
@@ -628,7 +636,8 @@ html, body {
     transition: background 0.15s ease, color 0.15s ease;
 }
 
-.textedit-page-btn:hover:not(:disabled) {
+.crt-viewport:not(.crt-curved) .textedit-page-btn:hover:not(:disabled),
+.crt-viewport.crt-curved .textedit-page-btn.crt-hover:not(:disabled) {
     background: #7aa2f7;
     color: #0d111a;
 }
@@ -662,7 +671,8 @@ html, body {
     transition: height 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
-.textedit-tick:hover {
+.crt-viewport:not(.crt-curved) .textedit-tick:hover,
+.crt-viewport.crt-curved .textedit-tick.crt-hover {
     background: rgba(220, 235, 255, 0.7);
 }
 
@@ -1835,9 +1845,338 @@ html, body {
 
 .console-window > .mobile-navbar,
 .console-window > .console-titlebar,
-.console-window > .console-body {
+.console-window > .console-body,
+.desktop-screen > .desktop-area,
+.desktop-screen > .desktop-minimized-bar,
+.mobile-home > .mobile-statusbar,
+.mobile-home > .mobile-hero-countdown,
+.mobile-home > .mobile-app-grid {
     position: relative;
     z-index: 1;
+}
+
+.desktop-screen > .desktop-menubar {
+    position: relative;
+    z-index: 50;
+}
+
+/* Desktop Screenitron-style CRT Monitor Overlay & macOS Control Center Menu */
+.crt-viewport {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #000000;
+    pointer-events: auto;
+}
+
+.crt-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    pointer-events: auto;
+}
+
+@media (min-width: 769px) {
+    /* Keep SVG displacement isolated on the outer viewport and color grading on the inner stage */
+    .crt-viewport.crt-curved {
+        filter: url(#crt-bulge);
+    }
+
+    /* Avoid backdrop-filter colliding with an ancestor SVG displacement filter in Chromium */
+    .crt-viewport.crt-curved .desktop-menubar {
+        background: rgba(15, 21, 38, 0.94);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    .crt-viewport.crt-curved .desktop-cc-popover {
+        background: rgba(15, 21, 36, 0.96);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    .crt-viewport.mode-arcade > .crt-stage {
+        filter: contrast(1.03) saturate(1.08) brightness(1.03);
+    }
+
+    .crt-viewport.mode-green > .crt-stage {
+        filter: sepia(1) hue-rotate(78deg) saturate(1.9) contrast(1.04) brightness(1.02);
+    }
+}
+
+.desktop-menubar-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.desktop-cc-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.desktop-menubar-cc-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 22px;
+    padding: 0;
+    border-radius: 5px;
+    border: none;
+    background: transparent;
+    color: #d8e2ec;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+}
+
+.crt-viewport:not(.crt-curved) .desktop-menubar-cc-btn:hover,
+.crt-viewport.crt-curved .desktop-menubar-cc-btn.crt-hover,
+.desktop-menubar-cc-btn.active {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+.cc-btn-dot {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #78ffa0;
+    box-shadow: 0 0 6px rgba(120, 255, 160, 0.9);
+}
+
+.desktop-cc-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 200;
+    width: 214px;
+    padding: 8px;
+    border-radius: 12px;
+    background: rgba(15, 21, 36, 0.88);
+    border: 1px solid rgba(122, 162, 247, 0.28);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: #e2e8f0;
+    font-family: "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace;
+}
+
+.cc-header {
+    padding: 4px 8px 6px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #7aa2f7;
+}
+
+.cc-mode-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: #d8e2ec;
+    font-family: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+
+.crt-viewport:not(.crt-curved) .cc-mode-item:hover,
+.crt-viewport.crt-curved .cc-mode-item.crt-hover {
+    background: rgba(122, 162, 247, 0.16);
+}
+
+.cc-mode-item.selected {
+    background: rgba(122, 162, 247, 0.26);
+    color: #ffffff;
+}
+
+.cc-check {
+    color: #78ffa0;
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.cc-divider {
+    height: 1px;
+    margin: 5px 6px;
+    background: rgba(148, 163, 184, 0.2);
+}
+
+.cc-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: #d8e2ec;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.12s ease;
+}
+
+.crt-viewport:not(.crt-curved) .cc-toggle-row:hover,
+.crt-viewport.crt-curved .cc-toggle-row.crt-hover {
+    background: rgba(122, 162, 247, 0.14);
+}
+
+.cc-switch {
+    position: relative;
+    width: 30px;
+    height: 17px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.35);
+    transition: background 0.18s ease;
+    flex-shrink: 0;
+}
+
+.cc-switch.on {
+    background: #3b82f6;
+}
+
+.cc-switch-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    transition: transform 0.18s ease;
+}
+
+.cc-switch.on .cc-switch-knob {
+    transform: translateX(13px);
+}
+
+/* Inner scanlines/grille/sweep (warped together with desktop by #crt-bulge) */
+.screenitron-inner-fx,
+.screenitron-inner-fx *,
+.screenitron-outer-bezel,
+.screenitron-outer-bezel * {
+    pointer-events: none !important;
+}
+
+.screenitron-inner-fx,
+.screenitron-outer-bezel {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+}
+
+.screenitron-inner-fx {
+    z-index: 9000;
+}
+
+.screenitron-outer-bezel {
+    z-index: 9999;
+}
+
+.screenitron-scanlines,
+.screenitron-grille,
+.screenitron-sweep,
+.screenitron-glass,
+.screenitron-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+/* Subtle horizontal CRT raster scanlines (keeps text crisp and readable) */
+.screenitron-scanlines {
+    background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0) 0px,
+        rgba(0, 0, 0, 0) 2px,
+        rgba(0, 0, 0, 0.10) 2px,
+        rgba(0, 0, 0, 0.10) 3px,
+        rgba(0, 0, 0, 0) 3px,
+        rgba(0, 0, 0, 0) 4px
+    );
+}
+
+/* Light RGB aperture grille / shadow mask */
+.screenitron-grille {
+    background: repeating-linear-gradient(
+        to right,
+        rgba(255, 0, 0, 0.04) 0px,
+        rgba(255, 0, 0, 0.04) 1px,
+        rgba(0, 255, 0, 0.035) 1px,
+        rgba(0, 255, 0, 0.035) 2px,
+        rgba(0, 110, 255, 0.045) 2px,
+        rgba(0, 110, 255, 0.045) 3px
+    );
+    opacity: 0.2;
+}
+
+/* Slow refresh-bar sweep like a real cathode ray beam */
+.screenitron-sweep {
+    background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        rgba(255, 255, 255, 0.035) 48%,
+        rgba(255, 255, 255, 0.075) 50%,
+        rgba(255, 255, 255, 0.03) 52%,
+        transparent 100%
+    );
+    height: 18vh;
+    animation: screenitronSweep 7.5s linear infinite;
+}
+
+@keyframes screenitronSweep {
+    0% { transform: translateY(-20vh); }
+    100% { transform: translateY(120vh); }
+}
+
+/* Curved CRT tube glass sheen (without edge darkening) */
+.screenitron-glass {
+    background: radial-gradient(ellipse at 20% 12%, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 26%, transparent 55%);
+}
+
+/* No edge vignette or rounded corners */
+.screenitron-vignette,
+.screenitron-outer-bezel.is-curved .screenitron-vignette {
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.screenitron-inner-fx.mode-arcade {
+    animation: screenitronFlicker 0.14s infinite alternate;
+}
+
+.screenitron-inner-fx.mode-green .screenitron-scanlines {
+    opacity: 0.75;
+}
+
+.screenitron-inner-fx.mode-green .screenitron-grille {
+    opacity: 0.12;
+}
+
+@keyframes screenitronFlicker {
+    0% { opacity: 0.97; }
+    100% { opacity: 1; }
 }
 
 .ascii-snowflake {

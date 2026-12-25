@@ -57,13 +57,6 @@ public static class BannerRenderer
             segments.Add(new Segment(" ", null, IsGap: true));
         }
 
-        if (MathF.Abs(windOffset) > 0.1f)
-        {
-            string arrow = windOffset > 0 ? "→" : "←";
-            segments.Add(new Segment($"Wind:{arrow}{MathF.Abs(windOffset):0.0}", null));
-            segments.Add(new Segment(" ", null, IsGap: true));
-        }
-
         if (hasAudio)
         {
             segments.Add(new Segment(isMuted ? "[M]ute:OFF" : "[M]usic:♫", "music", IsActive: !isMuted));
@@ -543,7 +536,7 @@ public static class BannerRenderer
             DateTime target = new DateTime(now.Year + 1, 1, 1, 0, 0, 0, DateTimeKind.Local);
             TimeSpan left = target - now;
             if (left < TimeSpan.Zero) left = TimeSpan.Zero;
-            text = $"{(int)left.TotalDays}д {left.Hours:00}:{left.Minutes:00}:{left.Seconds:00}";
+            text = $"До нового года {(int)left.TotalDays}д {left.Hours:00}:{left.Minutes:00}:{left.Seconds:00}";
         }
 
         int timeX = isTreeWindowed ? 2 : curX + 1;

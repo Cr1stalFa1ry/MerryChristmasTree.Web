@@ -3,8 +3,8 @@
 public class Wish
 {
     public Guid Id { get; set; }
-    public string Text { get; set; }
-    public string AuthorName { get; set; }
+    public string Text { get; set; } = string.Empty;
+    public string AuthorName { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; }
 }
 
