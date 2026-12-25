@@ -13,7 +13,73 @@
     <div class="screenitron-inner-fx @GetDesktopCrtCssClass()" aria-hidden="true">
         <div class="screenitron-scanlines"></div>
         <div class="screenitron-grille"></div>
-        <div class="screenitron-sweep"></div>
+        <div class="screenitron-flicker"></div>
+    </div>
+}
+
+@if (!_isMobileMode && !HasMaximizedDesktopWindow && (_isSessionClosed || (_isConsoleIntroActive && !_isFadingOut) || _isTreeMinimized || _isTreeWindowed))
+{
+    <div class="desktop-menubar" @onclick:stopPropagation="true">
+        <div class="desktop-menubar-left">
+            <span class="desktop-menubar-brand">❄ NorthPole OS</span>
+        </div>
+        <div class="desktop-menubar-right">
+            <div class="desktop-cc-wrap" @onclick:stopPropagation="true">
+                <button type="button"
+                        class="desktop-menubar-cc-btn @(_isCrtMenuOpen || _desktopCrtMode > 0 ? "active" : "")"
+                        title="Пункт управления: монитор CRT"
+                        aria-label="Пункт управления: монитор CRT"
+                        @onclick="ToggleCrtMenuAsync">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <rect x="1.5" y="2.5" width="13" height="4.5" rx="2.25" stroke="currentColor" stroke-width="1.3" />
+                        <circle cx="11.5" cy="4.75" r="1.4" fill="currentColor" />
+                        <rect x="1.5" y="9" width="13" height="4.5" rx="2.25" stroke="currentColor" stroke-width="1.3" />
+                        <circle cx="4.5" cy="11.25" r="1.4" fill="currentColor" />
+                    </svg>
+                    @if (_desktopCrtMode > 0)
+                    {
+                        <span class="cc-btn-dot"></span>
+                    }
+                </button>
+
+                @if (!_crtHintDismissed && !_isCrtMenuOpen && _desktopCrtMode == 0)
+                {
+                    <div class="desktop-cc-hint" role="tooltip">
+                        Попробуй режим CRT
+                    </div>
+                }
+
+                @if (_isCrtMenuOpen)
+                {
+                    <div class="desktop-cc-popover">
+                        <div class="cc-header">Монитор CRT</div>
+                        <button type="button" class="cc-mode-item @(_desktopCrtMode == 0 ? "selected" : "")" @onclick="() => SetDesktopCrtModeAsync(0)">
+                            <span>Выкл</span>
+                            <span class="cc-check">@(_desktopCrtMode == 0 ? "✓" : "")</span>
+                        </button>
+                        <button type="button" class="cc-mode-item @(_desktopCrtMode == 1 ? "selected" : "")" @onclick="() => SetDesktopCrtModeAsync(1)">
+                            <span>Arcade</span>
+                            <span class="cc-check">@(_desktopCrtMode == 1 ? "✓" : "")</span>
+                        </button>
+                        <button type="button" class="cc-mode-item @(_desktopCrtMode == 2 ? "selected" : "")" @onclick="() => SetDesktopCrtModeAsync(2)">
+                            <span>Green</span>
+                            <span class="cc-check">@(_desktopCrtMode == 2 ? "✓" : "")</span>
+                        </button>
+                        @if (_isCrtCurveSupported)
+                        {
+                            <div class="cc-divider"></div>
+                            <button type="button" class="cc-toggle-row" @onclick="ToggleDesktopCrtCurvedAsync">
+                                <span>Выпуклый экран</span>
+                                <span class="cc-switch @(_desktopCrtCurved ? "on" : "")">
+                                    <span class="cc-switch-knob"></span>
+                                </span>
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+            <span>@DateTime.Now.ToString("ddd HH:mm")</span>
+        </div>
     </div>
 }
 
@@ -67,66 +133,11 @@
                       style="left: @flake.Left%; animation-duration: @flake.Duration; animation-delay: @flake.Delay; font-size: @flake.Size; opacity: @flake.Opacity;">@flake.Glyph</span>
             }
         </div>
-        <div class="desktop-menubar">
-            <div class="desktop-menubar-left">
-                <span class="desktop-menubar-brand">❄ NorthPole OS</span>
-            </div>
-            <div class="desktop-menubar-right">
-                <div class="desktop-cc-wrap" @onclick:stopPropagation="true">
-                    <button type="button"
-                            class="desktop-menubar-cc-btn @(_isCrtMenuOpen || _desktopCrtMode > 0 ? "active" : "")"
-                            title="Пункт управления: монитор CRT"
-                            aria-label="Пункт управления: монитор CRT"
-                            @onclick="ToggleCrtMenu">
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                            <rect x="1.5" y="2.5" width="13" height="4.5" rx="2.25" stroke="currentColor" stroke-width="1.3" />
-                            <circle cx="11.5" cy="4.75" r="1.4" fill="currentColor" />
-                            <rect x="1.5" y="9" width="13" height="4.5" rx="2.25" stroke="currentColor" stroke-width="1.3" />
-                            <circle cx="4.5" cy="11.25" r="1.4" fill="currentColor" />
-                        </svg>
-                        @if (_desktopCrtMode > 0)
-                        {
-                            <span class="cc-btn-dot"></span>
-                        }
-                    </button>
-
-                    @if (_isCrtMenuOpen)
-                    {
-                        <div class="desktop-cc-popover">
-                            <div class="cc-header">Монитор CRT</div>
-                            <button type="button" class="cc-mode-item @(_desktopCrtMode == 0 ? "selected" : "")" @onclick="() => SetDesktopCrtModeAsync(0)">
-                                <span>Выкл</span>
-                                <span class="cc-check">@(_desktopCrtMode == 0 ? "✓" : "")</span>
-                            </button>
-                            <button type="button" class="cc-mode-item @(_desktopCrtMode == 1 ? "selected" : "")" @onclick="() => SetDesktopCrtModeAsync(1)">
-                                <span>Arcade</span>
-                                <span class="cc-check">@(_desktopCrtMode == 1 ? "✓" : "")</span>
-                            </button>
-                            <button type="button" class="cc-mode-item @(_desktopCrtMode == 2 ? "selected" : "")" @onclick="() => SetDesktopCrtModeAsync(2)">
-                                <span>Green</span>
-                                <span class="cc-check">@(_desktopCrtMode == 2 ? "✓" : "")</span>
-                            </button>
-                            @if (_isCrtCurveSupported)
-                            {
-                                <div class="cc-divider"></div>
-                                <button type="button" class="cc-toggle-row" @onclick="ToggleDesktopCrtCurvedAsync">
-                                    <span>Выпуклый экран</span>
-                                    <span class="cc-switch @(_desktopCrtCurved ? "on" : "")">
-                                        <span class="cc-switch-knob"></span>
-                                    </span>
-                                </button>
-                            }
-                        </div>
-                    }
-                </div>
-                <span>@DateTime.Now.ToString("ddd HH:mm")</span>
-            </div>
-        </div>
-
         <div class="desktop-area">
-            <div class="desktop-icons">
+            <div class="desktop-icons" @ref="_desktopIconsRef">
                 <button type="button"
                         class="desktop-icon @(_selectedDesktopIcon == "wishes" ? "selected" : "")"
+                        data-icon-id="wishes"
                         @onclick='() => SelectDesktopIcon("wishes")'
                         @onclick:stopPropagation="true"
                         @ondblclick="OpenDesktopWishNoteAsync">
@@ -136,6 +147,7 @@
 
                 <button type="button"
                         class="desktop-icon @(_selectedDesktopIcon == "shell" ? "selected" : "")"
+                        data-icon-id="shell"
                         @onclick='() => SelectDesktopIcon("shell")'
                         @onclick:stopPropagation="true"
                         @ondblclick="LaunchOrRestoreShellAsync">
@@ -145,6 +157,7 @@
 
                 <button type="button"
                         class="desktop-icon @(_selectedDesktopIcon == "new_wish" ? "selected" : "")"
+                        data-icon-id="new_wish"
                         @onclick='() => SelectDesktopIcon("new_wish")'
                         @onclick:stopPropagation="true"
                         @ondblclick="OpenWishesTerminalAsync">
@@ -265,17 +278,22 @@
             </div>
             <div class="mobile-pager-bar">
                 <button type="button" class="mobile-pager-btn" aria-label="Предыдущая страница" disabled="@(_wishPage <= 1 || _isLoadingDesktopWishes)" @onclick="PrevWishPageAsync">←</button>
-                <div class="textedit-ticks" aria-label="Страница @_wishPage">
-                    @{
-                        int tickCountM = _wishHasNextPage ? _wishPage + 1 : Math.Max(1, _wishPage);
-                    }
-                    @for (int p = 1; p <= tickCountM; p++)
-                    {
-                        var pageNum = p;
-                        <button type="button"
-                                class="textedit-tick @(pageNum == _wishPage ? "active" : "")"
-                                @onclick="() => LoadDesktopWishesPageAsync(pageNum)"></button>
-                    }
+                @{
+                    var (tickTotalM, tickOffsetM) = GetWishTickMetrics();
+                }
+                <div class="textedit-ticks @(tickTotalM < 3 ? "is-short" : "")" aria-label="Страница @_wishPage">
+                    <div class="textedit-ticks-track" style="transform: translateX(-@(tickOffsetM)px);">
+                        @for (int p = 1; p <= tickTotalM; p++)
+                        {
+                            var pageNum = p;
+                            bool isUnavailable = pageNum > (_wishHasNextPage ? _wishPage + 1 : Math.Max(1, _wishPage));
+                            <button type="button"
+                                    @key="pageNum"
+                                    class="textedit-tick @(pageNum == _wishPage ? "active" : "")"
+                                    disabled="@isUnavailable"
+                                    @onclick="() => LoadDesktopWishesPageAsync(pageNum)"></button>
+                        }
+                    </div>
                 </div>
                 <button type="button" class="mobile-pager-btn" aria-label="Следующая страница" disabled="@(!_wishHasNextPage || _isLoadingDesktopWishes)" @onclick="NextWishPageAsync">→</button>
             </div>
@@ -299,18 +317,23 @@
             <div class="textedit-toolbar">
                 <div class="textedit-pager">
                     <button type="button" class="textedit-page-btn" title="Предыдущая страница" aria-label="Предыдущая страница" disabled="@(_wishPage <= 1 || _isLoadingDesktopWishes)" @onclick="PrevWishPageAsync">←</button>
-                    <div class="textedit-ticks" aria-label="Страница @_wishPage">
-                        @{
-                            int tickCount = _wishHasNextPage ? _wishPage + 1 : Math.Max(1, _wishPage);
-                        }
-                        @for (int p = 1; p <= tickCount; p++)
-                        {
-                            var pageNum = p;
-                            <button type="button"
-                                    class="textedit-tick @(pageNum == _wishPage ? "active" : "")"
-                                    title="Страница @pageNum"
-                                    @onclick="() => LoadDesktopWishesPageAsync(pageNum)"></button>
-                        }
+                    @{
+                        var (tickTotal, tickOffset) = GetWishTickMetrics();
+                    }
+                    <div class="textedit-ticks @(tickTotal < 3 ? "is-short" : "")" aria-label="Страница @_wishPage">
+                        <div class="textedit-ticks-track" style="transform: translateX(-@(tickOffset)px);">
+                            @for (int p = 1; p <= tickTotal; p++)
+                            {
+                                var pageNum = p;
+                                bool isUnavailable = pageNum > (_wishHasNextPage ? _wishPage + 1 : Math.Max(1, _wishPage));
+                                <button type="button"
+                                        @key="pageNum"
+                                        class="textedit-tick @(pageNum == _wishPage ? "active" : "")"
+                                        title="@(isUnavailable ? "" : $"Страница {pageNum}")"
+                                        disabled="@isUnavailable"
+                                        @onclick="() => LoadDesktopWishesPageAsync(pageNum)"></button>
+                            }
+                        </div>
                     </div>
                     <button type="button" class="textedit-page-btn" title="Следующая страница" aria-label="Следующая страница" disabled="@(!_wishHasNextPage || _isLoadingDesktopWishes)" @onclick="NextWishPageAsync">→</button>
                 </div>
@@ -364,7 +387,7 @@
                 }
                 else if (_desktopWishes.Count == 0)
                 {
-                    <div>@(HasActiveWishFilters ? "По заданным фильтрам ничего не найдено." : "Пока пожеланий нет. Запустите northpole-shell и нажмите на звезду или [W]!")</div>
+                    <div>@(HasActiveWishFilters ? "По заданным фильтрам ничего не найдено." : "Пока пожеланий нет. Запустите northpole-shell и нажмите на звезду!")</div>
                 }
                 else
                 {
@@ -741,6 +764,7 @@
     private ElementReference _introWindowRef;
     private ElementReference _wishesWindowRef;
     private ElementReference _textEditWindowRef;
+    private ElementReference _desktopIconsRef;
     private DotNetObjectReference<Home>? _dotNetRef;
     private readonly TreeEngine _engine = new();
     private CancellationTokenSource? _introCts;
@@ -753,6 +777,7 @@
     private bool _desktopCrtCurved = true;
     private bool _isCrtCurveSupported = true;
     private bool _isCrtMenuOpen = false;
+    private bool _crtHintDismissed = true;
     private bool _isConsoleIntroActive = true;
     private bool _isTreeRenderEnabled = false;
     private bool _isFadingOut = false;
@@ -945,6 +970,7 @@
             {
                 _desktopCrtCurved = false;
             }
+            _crtHintDismissed = await JS.InvokeAsync<bool>("treeTerminal.hasSeenCrtHint");
 
             // Загрузка пула пожеланий для Деда Мороза (временно отключено)
             // string? savedWish = null;
@@ -975,6 +1001,10 @@
 
         if (!_isMobileMode)
         {
+            if (_isSessionClosed || (_isConsoleIntroActive && !_isFadingOut) || _isWishesTerminalOpen || _isTreeMinimized || _isTreeWindowed)
+            {
+                await JS.InvokeVoidAsync("treeTerminal.enableDesktopIconDrag", _desktopIconsRef);
+            }
             if (_isConsoleIntroActive && !_isConsoleMinimized && !_isSessionClosed)
             {
                 await JS.InvokeVoidAsync("treeTerminal.enableWindowDrag", _introWindowRef);
@@ -1134,9 +1164,32 @@
         StateHasChanged();
     }
 
+    private bool HasMaximizedDesktopWindow =>
+        (_isConsoleIntroActive && !_isConsoleMinimized && !_isSessionClosed && _isConsoleMaximized)
+        || (_isWishesTerminalOpen && !_isWishesMinimized && !_isSessionClosed && _isWishesMaximized)
+        || (_showDesktopWishNote && !_isTextEditMinimized && _isTextEditMaximized);
+
+    private (int TotalKnown, int OffsetPx) GetWishTickMetrics()
+    {
+        int totalKnown = _wishHasNextPage ? _wishPage + 1 : Math.Max(1, _wishPage);
+        int displayTotal = totalKnown <= 1 ? 1 : Math.Max(3, totalKnown);
+        int start = displayTotal <= 3 ? 1 : Math.Max(1, displayTotal - 2);
+        if (displayTotal > 3 && _wishPage > 1 && _wishPage < displayTotal)
+        {
+            start = Math.Clamp(_wishPage - 1, 1, displayTotal - 2);
+        }
+        else if (displayTotal > 3 && _wishPage <= 2)
+        {
+            start = 1;
+        }
+        int offsetPx = (start - 1) * 8;
+        return (displayTotal, offsetPx);
+    }
+
     private void FocusWindow(string windowName)
     {
         _activeWindow = windowName;
+        _isCrtMenuOpen = false;
     }
 
     private string GetWindowZClass(string windowName)
@@ -1607,14 +1660,20 @@
         _engine.IsAudioMuted = muted;
     }
 
-    private void ToggleCrtMenu()
+    private async Task ToggleCrtMenuAsync()
     {
+        if (!_crtHintDismissed)
+        {
+            _crtHintDismissed = true;
+            await JS.InvokeVoidAsync("treeTerminal.markCrtHintSeen");
+        }
         _isCrtMenuOpen = !_isCrtMenuOpen;
     }
 
     private async Task SetDesktopCrtModeAsync(int mode)
     {
         _desktopCrtMode = mode;
+        await JS.InvokeVoidAsync("treeTerminal.setDesktopCrtMode", _isMobileMode ? 0 : _desktopCrtMode);
         if (!_isMobileMode && _desktopCrtMode > 0 && _desktopCrtCurved && _isCrtCurveSupported)
         {
             await JS.InvokeVoidAsync("treeTerminal.ensureCrtBulge");
@@ -1742,12 +1801,6 @@
                 return;
             case "KeyF":
                 _ = ToggleFullscreen();
-                return;
-            case "KeyW":
-                if (_engine.IsWishStarVisible)
-                {
-                    _ = OpenWishesTerminalAsync();
-                }
                 return;
         }
 

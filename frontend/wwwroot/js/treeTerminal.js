@@ -10,6 +10,190 @@
     let isAudioPlaying = false;
     let isMuted = false;
     let isCrtEnabled = false;
+    let desktopCrtMode = 0; // 0=Off, 1=Arcade, 2=Green
+
+    // Offscreen buffers for CRT phosphor persistence (ghosting ring buffer) & cathodoluminescence bloom
+    const TRAIL_SLOTS = 6;
+    let frameCanvas = null;
+    let frameCtx = null;
+    let compositeCanvas = null;
+    let compositeCtx = null;
+    let trailCanvases = [];
+    let trailCtxs = [];
+    let trailWriteIdx = 0;
+    let trailSampleAcc = 0;
+    let trailCount = 0;
+    let bloomHalfCanvas = null;
+    let bloomHalfCtx = null;
+    let bloomQuarterCanvas = null;
+    let bloomQuarterCtx = null;
+    let bloomEighthCanvas = null;
+    let bloomEighthCtx = null;
+    let supportsCanvasFilter = false;
+
+    // Live CRT flicker & sync jitter state
+    let crtStageEl = null;
+    let crtScanlinesEl = null;
+    let crtFlickerEl = null;
+    let crtTime = 0;
+    let syncTwitchAmp = 0;
+    let syncTwitchDir = 1;
+    let syncTwitchVert = 0;
+    let syncTwitchBandY = 0.5;
+    let syncTwitchTimer = 2.0;
+    let interlaceAcc = 0;
+    let interlaceParity = 0;
+    const prefersReducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    function ensureCrtBuffers(w, h) {
+        if (!frameCanvas) {
+            frameCanvas = document.createElement('canvas');
+            frameCtx = frameCanvas.getContext('2d', { alpha: true });
+            compositeCanvas = document.createElement('canvas');
+            compositeCtx = compositeCanvas.getContext('2d', { alpha: true });
+            trailCanvases = [];
+            trailCtxs = [];
+            for (let i = 0; i < TRAIL_SLOTS; i++) {
+                const tc = document.createElement('canvas');
+                trailCanvases.push(tc);
+                trailCtxs.push(tc.getContext('2d', { alpha: true }));
+            }
+            bloomHalfCanvas = document.createElement('canvas');
+            bloomHalfCtx = bloomHalfCanvas.getContext('2d', { alpha: true });
+            bloomQuarterCanvas = document.createElement('canvas');
+            bloomQuarterCtx = bloomQuarterCanvas.getContext('2d', { alpha: true });
+            bloomEighthCanvas = document.createElement('canvas');
+            bloomEighthCtx = bloomEighthCanvas.getContext('2d', { alpha: true });
+            supportsCanvasFilter = typeof bloomQuarterCtx.filter === 'string';
+        }
+        const safeW = Math.max(16, w);
+        const safeH = Math.max(16, h);
+        if (frameCanvas.width !== safeW || frameCanvas.height !== safeH) {
+            frameCanvas.width = safeW;
+            frameCanvas.height = safeH;
+            compositeCanvas.width = safeW;
+            compositeCanvas.height = safeH;
+            for (let i = 0; i < TRAIL_SLOTS; i++) {
+                trailCanvases[i].width = safeW;
+                trailCanvases[i].height = safeH;
+            }
+            trailWriteIdx = 0;
+            trailSampleAcc = 0;
+            trailCount = 0;
+
+            bloomHalfCanvas.width = Math.max(8, Math.round(safeW * 0.5));
+            bloomHalfCanvas.height = Math.max(8, Math.round(safeH * 0.5));
+            bloomQuarterCanvas.width = Math.max(8, Math.round(safeW * 0.25));
+            bloomQuarterCanvas.height = Math.max(8, Math.round(safeH * 0.25));
+            bloomEighthCanvas.width = Math.max(8, Math.round(safeW * 0.125));
+            bloomEighthCanvas.height = Math.max(8, Math.round(safeH * 0.125));
+        }
+    }
+
+    function clearCrtBuffers() {
+        if (frameCtx && frameCanvas) frameCtx.clearRect(0, 0, frameCanvas.width, frameCanvas.height);
+        if (compositeCtx && compositeCanvas) compositeCtx.clearRect(0, 0, compositeCanvas.width, compositeCanvas.height);
+        for (let i = 0; i < trailCtxs.length; i++) {
+            trailCtxs[i].clearRect(0, 0, trailCanvases[i].width, trailCanvases[i].height);
+        }
+        trailWriteIdx = 0;
+        trailSampleAcc = 0;
+        trailCount = 0;
+        if (bloomHalfCtx && bloomHalfCanvas) bloomHalfCtx.clearRect(0, 0, bloomHalfCanvas.width, bloomHalfCanvas.height);
+        if (bloomQuarterCtx && bloomQuarterCanvas) bloomQuarterCtx.clearRect(0, 0, bloomQuarterCanvas.width, bloomQuarterCanvas.height);
+        if (bloomEighthCtx && bloomEighthCanvas) bloomEighthCtx.clearRect(0, 0, bloomEighthCanvas.width, bloomEighthCanvas.height);
+    }
+
+    function getCrtDomRefs() {
+        if (!crtStageEl || !crtStageEl.isConnected) {
+            crtStageEl = document.querySelector('.crt-stage');
+        }
+        if (!crtScanlinesEl || !crtScanlinesEl.isConnected) {
+            crtScanlinesEl = document.querySelector('.screenitron-scanlines');
+        }
+        if (!crtFlickerEl || !crtFlickerEl.isConnected) {
+            crtFlickerEl = document.querySelector('.screenitron-flicker');
+        }
+    }
+
+    function resetCrtDomFx() {
+        getCrtDomRefs();
+        if (crtStageEl) crtStageEl.style.transform = '';
+        if (crtScanlinesEl) {
+            crtScanlinesEl.style.transform = '';
+            crtScanlinesEl.style.opacity = '';
+        }
+        if (crtFlickerEl) crtFlickerEl.style.opacity = '';
+    }
+
+    function updateDesktopCrtFx(dt) {
+        if (desktopCrtMode <= 0 || window.innerWidth <= 768) return;
+        getCrtDomRefs();
+        crtTime += dt;
+
+        if (prefersReducedMotion) {
+            if (crtStageEl) crtStageEl.style.transform = '';
+            if (crtScanlinesEl) crtScanlinesEl.style.transform = '';
+            if (crtFlickerEl) crtFlickerEl.style.opacity = '0';
+            return;
+        }
+
+        // Gentle, infrequent H-sync twitch (subtle retro feel without distracting shake)
+        syncTwitchTimer -= dt;
+        if (syncTwitchTimer <= 0) {
+            syncTwitchAmp = 0.28 + Math.random() * 0.24;
+            syncTwitchDir = Math.random() < 0.5 ? -1 : 1;
+            syncTwitchVert = (Math.random() - 0.5) * 0.55;
+            syncTwitchBandY = 0.14 + Math.random() * 0.72;
+            syncTwitchTimer = 4.5 + Math.random() * 6.0;
+        } else {
+            syncTwitchAmp *= Math.exp(-dt * 12.0);
+            if (syncTwitchAmp < 0.01) syncTwitchAmp = 0;
+        }
+
+        // Subtle CRT beam micro-jitter (keeps text and UI comfortable to read)
+        const baseJx =
+            Math.sin(crtTime * 29.3) * 0.14 +
+            Math.sin(crtTime * 61.7 + 1.3) * 0.08 +
+            (Math.random() - 0.5) * 0.14;
+        const baseJy =
+            Math.sin(crtTime * 21.1 + 0.7) * 0.06 +
+            (Math.random() - 0.5) * 0.08;
+
+        const twitchX = syncTwitchAmp * syncTwitchDir * (0.65 + Math.random() * 0.45);
+        const twitchY = syncTwitchAmp * syncTwitchVert * 0.35;
+        const jx = (baseJx + twitchX).toFixed(2);
+        const jy = (baseJy + twitchY).toFixed(2);
+
+        if (crtStageEl) {
+            crtStageEl.style.transform = `translate3d(${jx}px, ${jy}px, 0)`;
+        }
+
+        // Gentle interlace raster shimmer (~30Hz tiny 0/0.5px bob)
+        interlaceAcc += dt;
+        if (interlaceAcc >= 0.033) {
+            interlaceAcc = 0;
+            interlaceParity ^= 1;
+            if (crtScanlinesEl) {
+                const baseOpacity = desktopCrtMode === 2 ? 0.84 : 0.90;
+                const shimmer = (Math.random() - 0.5) * 0.03;
+                crtScanlinesEl.style.transform = interlaceParity ? 'translateY(0.5px)' : 'translateY(0px)';
+                crtScanlinesEl.style.opacity = Math.min(1, baseOpacity + shimmer).toFixed(3);
+            }
+        }
+
+        // Subtle CRT luminance flicker (soft breathing without harsh flashing)
+        if (crtFlickerEl) {
+            const acBeat =
+                (Math.sin(crtTime * 42.0) * 0.5 + 0.5) * 0.011 +
+                (Math.sin(crtTime * 87.0 + 1.9) * 0.5 + 0.5) * 0.007;
+            const slowSag = (Math.sin(crtTime * 3.1) * 0.5 + 0.5) * 0.009;
+            const microNoise = Math.random() * 0.007;
+            const voltageDip = Math.random() < 0.005 ? (0.02 + Math.random() * 0.02) : 0;
+            const dimAlpha = Math.min(0.065, acBeat + slowSag + microNoise + voltageDip + syncTwitchAmp * 0.012);
+            crtFlickerEl.style.opacity = dimAlpha.toFixed(3);
+        }
+    }
 
     let cols = 100;
     let rows = 45;
@@ -512,6 +696,7 @@
                 rows = Math.max(25, Math.floor(windowH / idealCellH));
                 cols = targetCols;
                 cellH = windowH / rows;
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
             } else {
                 const targetCellH = Math.max(14, Math.min(22, Math.floor(windowH / 50)));
                 rows = Math.max(25, Math.floor(windowH / targetCellH));
@@ -521,6 +706,15 @@
 
                 cellW = windowW / cols;
                 cellH = windowH / rows;
+
+                if (desktopCrtMode > 0 && window.innerWidth > 768) {
+                    // Retro CRT pixel scale balanced for chunky look AND clear Cyrillic legibility (~12px glyphs)
+                    const desiredFontPx = 11.8;
+                    const crtScale = Math.max(0.68, Math.min(0.84, desiredFontPx / Math.max(1, cellH * 0.88)));
+                    dpr = crtScale;
+                } else {
+                    dpr = Math.min(window.devicePixelRatio || 1, 2);
+                }
             }
 
             canvas.width = Math.round(windowW * dpr);
@@ -528,6 +722,11 @@
 
             canvas.style.width = `${windowW}px`;
             canvas.style.height = `${windowH}px`;
+
+            if (desktopCrtMode > 0 && window.innerWidth > 768) {
+                ensureCrtBuffers(canvas.width, canvas.height);
+                clearCrtBuffers();
+            }
 
             checkAndSyncMobileMode();
         },
@@ -545,29 +744,23 @@
             const dt = lastTime === 0 ? 0.016 : Math.min((timestamp - lastTime) / 1000, 0.1);
             lastTime = timestamp;
 
+            updateDesktopCrtFx(dt);
+
             dotNetRef.invokeMethodAsync('OnFrame', dt, cols, rows).then((frameBytes) => {
                 if (frameBytes) {
-                    this.render(frameBytes);
+                    this.render(frameBytes, dt);
                 }
             }).catch(err => {
                 console.error("Frame render error:", err);
             });
         },
 
-        render: function (frameBytes) {
-            if (!ctx || !canvas) return;
-
+        drawAsciiCells: function (targetCtx, frameBytes, scaledCellW, scaledCellH) {
             const total = cols * rows;
-            const scaledCellW = cellW * dpr;
-            const scaledCellH = cellH * dpr;
-
-            ctx.fillStyle = '#030509';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
             const fontSize = Math.floor(scaledCellH * 0.88);
-            ctx.font = `${fontSize}px "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace`;
-            ctx.textBaseline = 'middle';
-            ctx.textAlign = 'center';
+            targetCtx.font = `${fontSize}px "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace`;
+            targetCtx.textBaseline = 'middle';
+            targetCtx.textAlign = 'center';
 
             let currentFgColor = -1;
 
@@ -587,8 +780,8 @@
                 const y = row * scaledCellH;
 
                 if (bgR !== 0 || bgG !== 0 || bgB !== 0) {
-                    ctx.fillStyle = `rgb(${bgR},${bgG},${bgB})`;
-                    ctx.fillRect(x, y, Math.ceil(scaledCellW), Math.ceil(scaledCellH));
+                    targetCtx.fillStyle = `rgb(${bgR},${bgG},${bgB})`;
+                    targetCtx.fillRect(x, y, Math.ceil(scaledCellW), Math.ceil(scaledCellH));
                     currentFgColor = -1;
                 }
 
@@ -599,7 +792,7 @@
                     const fgColorKey = (fgR << 16) | (fgG << 8) | fgB;
 
                     if (fgColorKey !== currentFgColor) {
-                        ctx.fillStyle = `rgb(${fgR},${fgG},${fgB})`;
+                        targetCtx.fillStyle = `rgb(${fgR},${fgG},${fgB})`;
                         currentFgColor = fgColorKey;
                     }
 
@@ -609,9 +802,122 @@
                         charCache[charCode] = glyph;
                     }
 
-                    ctx.fillText(glyph, x + scaledCellW / 2, y + scaledCellH / 2);
+                    targetCtx.fillText(glyph, x + scaledCellW / 2, y + scaledCellH / 2);
                 }
             }
+        },
+
+        render: function (frameBytes, dt) {
+            if (!ctx || !canvas) return;
+
+            const w = canvas.width;
+            const h = canvas.height;
+            const scaledCellW = cellW * dpr;
+            const scaledCellH = cellH * dpr;
+
+            if (desktopCrtMode <= 0 || window.innerWidth <= 768) {
+                ctx.fillStyle = '#030509';
+                ctx.fillRect(0, 0, w, h);
+                this.drawAsciiCells(ctx, frameBytes, scaledCellW, scaledCellH);
+                return;
+            }
+
+            // CRT Mode Pipeline: crisp base -> phosphor persistence (ghosting) -> analog echo -> per-row jitter -> cathodoluminescence bloom
+            ensureCrtBuffers(w, h);
+            const safeDt = Math.max(0.004, Math.min(dt || 0.016, 0.1));
+
+            // 1. Render sharp current frame onto transparent offscreen canvas
+            frameCtx.clearRect(0, 0, w, h);
+            frameCtx.imageSmoothingEnabled = false;
+            this.drawAsciiCells(frameCtx, frameBytes, scaledCellW, scaledCellH);
+
+            // 2. Method #2 only: Pure horizontal analog signal ghosting in discrete neutral pixels (no glass parallax/diagonal)
+            compositeCtx.save();
+            compositeCtx.clearRect(0, 0, w, h);
+            compositeCtx.imageSmoothingEnabled = false;
+            if (supportsCanvasFilter) compositeCtx.filter = 'grayscale(1) brightness(0.92)';
+            compositeCtx.drawImage(frameCanvas, 0, 0);
+            compositeCtx.restore();
+
+            // Pure horizontal whole-pixel signal reflection offsets (no vertical Y shift)
+            const ghostDx = Math.max(2, Math.round(scaledCellW * (desktopCrtMode === 2 ? 0.34 : 0.30)));
+
+            // 3. Base dark tube glass
+            ctx.save();
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = 1;
+            ctx.imageSmoothingEnabled = false;
+            ctx.fillStyle = '#030509';
+            ctx.fillRect(0, 0, w, h);
+
+            // 3b. 3 decaying horizontal neutral-pixel signal echoes strictly to the right
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.imageSmoothingEnabled = false;
+            ctx.globalAlpha = desktopCrtMode === 2 ? 0.28 : 0.23;
+            ctx.drawImage(compositeCanvas, ghostDx, 0);
+            ctx.globalAlpha = desktopCrtMode === 2 ? 0.14 : 0.11;
+            ctx.drawImage(compositeCanvas, ghostDx * 2, 0);
+            ctx.globalAlpha = desktopCrtMode === 2 ? 0.06 : 0.045;
+            ctx.drawImage(compositeCanvas, ghostDx * 3, 0);
+
+            // 4. Blit sharp full-color live frame in horizontal bands with gentle AC-hum & subtle line jitter
+            ctx.imageSmoothingEnabled = false;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = 1;
+            if (prefersReducedMotion) {
+                ctx.drawImage(frameCanvas, 0, 0);
+            } else {
+                const stripH = Math.max(4, Math.round(h / 120));
+                const bandCenterY = syncTwitchBandY * h;
+                for (let y = 0; y < h; y += stripH) {
+                    const sh = Math.min(stripH, h - y);
+                    // Gentle 60Hz AC-hum wave slowly drifting across the tube
+                    const acWave = Math.sin(y * 0.020 - crtTime * 3.2) * 0.22;
+                    // Subtle line-to-line micro-jitter
+                    const microLine = (Math.random() - 0.5) * 0.20;
+                    // Soft localized horizontal sync-tear band during rare twitches
+                    let tearOffset = 0;
+                    if (syncTwitchAmp > 0.04) {
+                        const distBand = Math.abs(y - bandCenterY) / Math.max(1, h * 0.10);
+                        if (distBand < 1.0) {
+                            tearOffset = syncTwitchDir * syncTwitchAmp * (1.0 - distBand) * 2.2;
+                        }
+                    }
+                    const dx = Math.round((acWave + microLine + tearOffset) * 2) * 0.5;
+                    ctx.drawImage(frameCanvas, 0, y, w, sh, dx, y, w, sh);
+                }
+            }
+
+            // 5. Saturated colored bloom from live frame (rich colors like method #3, while keeping ghosts neutral pixels)
+            bloomHalfCtx.save();
+            bloomHalfCtx.clearRect(0, 0, bloomHalfCanvas.width, bloomHalfCanvas.height);
+            bloomHalfCtx.imageSmoothingEnabled = true;
+            if (supportsCanvasFilter) bloomHalfCtx.filter = 'blur(0.8px) saturate(1.25)';
+            bloomHalfCtx.drawImage(frameCanvas, 0, 0, bloomHalfCanvas.width, bloomHalfCanvas.height);
+            bloomHalfCtx.restore();
+
+            bloomQuarterCtx.save();
+            bloomQuarterCtx.clearRect(0, 0, bloomQuarterCanvas.width, bloomQuarterCanvas.height);
+            bloomQuarterCtx.imageSmoothingEnabled = true;
+            if (supportsCanvasFilter) bloomQuarterCtx.filter = 'blur(1.4px) brightness(1.14)';
+            bloomQuarterCtx.drawImage(bloomHalfCanvas, 0, 0, bloomQuarterCanvas.width, bloomQuarterCanvas.height);
+            bloomQuarterCtx.restore();
+
+            bloomEighthCtx.save();
+            bloomEighthCtx.clearRect(0, 0, bloomEighthCanvas.width, bloomEighthCanvas.height);
+            bloomEighthCtx.imageSmoothingEnabled = true;
+            if (supportsCanvasFilter) bloomEighthCtx.filter = 'blur(2.2px) brightness(1.18)';
+            bloomEighthCtx.drawImage(bloomQuarterCanvas, 0, 0, bloomEighthCanvas.width, bloomEighthCanvas.height);
+            bloomEighthCtx.restore();
+
+            ctx.imageSmoothingEnabled = true;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = desktopCrtMode === 2 ? 0.36 : 0.30;
+            ctx.drawImage(bloomQuarterCanvas, 0, 0, w, h);
+            ctx.globalAlpha = desktopCrtMode === 2 ? 0.24 : 0.20;
+            ctx.drawImage(bloomEighthCanvas, 0, 0, w, h);
+
+            ctx.restore();
         },
 
         playAudio: function () {
@@ -671,6 +977,19 @@
             return isMuted;
         },
 
+        setDesktopCrtMode: function (mode) {
+            desktopCrtMode = window.innerWidth > 768 ? (mode || 0) : 0;
+            this.resize();
+            if (desktopCrtMode <= 0) {
+                clearCrtBuffers();
+                resetCrtDomFx();
+                syncTwitchAmp = 0;
+            } else {
+                syncTwitchTimer = 1.6 + Math.random() * 2.2;
+                crtTime = 0;
+            }
+        },
+
         toggleCrt: function () {
             isCrtEnabled = !isCrtEnabled;
             const container = document.getElementById('main-container');
@@ -704,6 +1023,20 @@
         saveWish: function (wishText) {
             try {
                 localStorage.setItem('mct_new_year_wish', wishText || '');
+            } catch { }
+        },
+
+        hasSeenCrtHint: function () {
+            try {
+                return localStorage.getItem('mct_crt_hint_seen') === '1';
+            } catch {
+                return true;
+            }
+        },
+
+        markCrtHintSeen: function () {
+            try {
+                localStorage.setItem('mct_crt_hint_seen', '1');
             } catch { }
         },
 
@@ -778,6 +1111,7 @@
                 ctx.fillStyle = '#030509';
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
             }
+            clearCrtBuffers();
         },
 
         copyWindowRect: function (fromEl, toEl) {
@@ -794,6 +1128,168 @@
             toEl.style.setProperty('--drag-x', '0px');
             toEl.style.setProperty('--drag-y', '0px');
             toEl.style.transform = 'none';
+        },
+
+        enableDesktopIconDrag: function (containerEl) {
+            if (!containerEl || containerEl.dataset.dragIconsInit) return;
+            containerEl.dataset.dragIconsInit = '1';
+
+            const icons = Array.from(containerEl.querySelectorAll('.desktop-icon'));
+            if (icons.length === 0) return;
+
+            const storageKey = 'mct_desktop_icon_pos';
+            const threshold = 5;
+            const minX = 10;
+            const minTop = 42;
+            const minBottom = 52;
+
+            let saved = {};
+            try {
+                const parsed = JSON.parse(localStorage.getItem(storageKey) || '{}');
+                if (parsed && typeof parsed === 'object') saved = parsed;
+            } catch { }
+
+            const savePositions = () => {
+                try {
+                    localStorage.setItem(storageKey, JSON.stringify(saved));
+                } catch { }
+            };
+
+            const clampPos = (left, top, w, h) => {
+                const maxLeft = Math.max(minX, window.innerWidth - w - minX);
+                const maxTop = Math.max(minTop, window.innerHeight - h - minBottom);
+                return {
+                    left: Math.max(minX, Math.min(maxLeft, left)),
+                    top: Math.max(minTop, Math.min(maxTop, top))
+                };
+            };
+
+            // Measure every icon before converting any to fixed positioning so siblings don't jump
+            const initialRects = icons.map((icon) => ({
+                icon,
+                id: icon.dataset.iconId || '',
+                rect: icon.getBoundingClientRect()
+            }));
+
+            for (const item of initialRects) {
+                const { icon, id, rect } = item;
+                if (rect.width < 1 || rect.height < 1) continue;
+                const entry = id && saved[id];
+                const rawLeft = (entry && Number.isFinite(entry.left)) ? entry.left : rect.left;
+                const rawTop = (entry && Number.isFinite(entry.top)) ? entry.top : rect.top;
+                const pos = clampPos(rawLeft, rawTop, rect.width, rect.height);
+                icon.style.position = 'fixed';
+                icon.style.left = `${pos.left}px`;
+                icon.style.top = `${pos.top}px`;
+                icon.style.margin = '0';
+            }
+
+            let activeDrag = null;
+
+            const finishDrag = () => {
+                if (!activeDrag) return;
+                const drag = activeDrag;
+                activeDrag = null;
+                drag.icon.classList.remove('is-dragging');
+                if (drag.moved) {
+                    drag.icon.dataset.suppressClickUntil = String(Date.now() + 350);
+                    if (drag.id) {
+                        saved[drag.id] = {
+                            left: parseFloat(drag.icon.style.left) || 0,
+                            top: parseFloat(drag.icon.style.top) || 0
+                        };
+                        savePositions();
+                    }
+                }
+            };
+
+            const onPointerMove = (e) => {
+                if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+                if ((e.buttons & 1) === 0) {
+                    finishDrag();
+                    return;
+                }
+                const dx = e.clientX - activeDrag.startX;
+                const dy = e.clientY - activeDrag.startY;
+                if (!activeDrag.moved && Math.hypot(dx, dy) >= threshold) {
+                    activeDrag.moved = true;
+                    activeDrag.icon.classList.add('is-dragging');
+                    try { activeDrag.icon.setPointerCapture(e.pointerId); } catch { }
+                }
+                if (activeDrag.moved) {
+                    const pos = clampPos(
+                        activeDrag.origLeft + dx,
+                        activeDrag.origTop + dy,
+                        activeDrag.width,
+                        activeDrag.height
+                    );
+                    activeDrag.icon.style.left = `${pos.left}px`;
+                    activeDrag.icon.style.top = `${pos.top}px`;
+                }
+            };
+
+            const onPointerUp = (e) => {
+                if (activeDrag && e.pointerId === activeDrag.pointerId) {
+                    finishDrag();
+                }
+            };
+
+            const onResize = () => {
+                if (!document.body.contains(containerEl)) {
+                    window.removeEventListener('pointermove', onPointerMove);
+                    window.removeEventListener('pointerup', onPointerUp);
+                    window.removeEventListener('pointercancel', onPointerUp);
+                    window.removeEventListener('blur', finishDrag);
+                    window.removeEventListener('resize', onResize);
+                    return;
+                }
+                for (const item of initialRects) {
+                    const r = item.icon.getBoundingClientRect();
+                    if (r.width < 1 || r.height < 1) continue;
+                    const curLeft = parseFloat(item.icon.style.left);
+                    const curTop = parseFloat(item.icon.style.top);
+                    if (!Number.isFinite(curLeft) || !Number.isFinite(curTop)) continue;
+                    const pos = clampPos(curLeft, curTop, r.width, r.height);
+                    item.icon.style.left = `${pos.left}px`;
+                    item.icon.style.top = `${pos.top}px`;
+                }
+            };
+
+            for (const item of initialRects) {
+                const { icon, id } = item;
+                icon.addEventListener('pointerdown', (e) => {
+                    if (e.button !== 0) return;
+                    const r = icon.getBoundingClientRect();
+                    const curLeft = parseFloat(icon.style.left);
+                    const curTop = parseFloat(icon.style.top);
+                    activeDrag = {
+                        icon,
+                        id,
+                        pointerId: e.pointerId,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origLeft: Number.isFinite(curLeft) ? curLeft : r.left,
+                        origTop: Number.isFinite(curTop) ? curTop : r.top,
+                        width: r.width,
+                        height: r.height,
+                        moved: false
+                    };
+                });
+
+                icon.addEventListener('click', (e) => {
+                    const until = Number(icon.dataset.suppressClickUntil || '0');
+                    if (until && Date.now() < until) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }
+                }, true);
+            }
+
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp);
+            window.addEventListener('pointercancel', onPointerUp);
+            window.addEventListener('blur', finishDrag);
+            window.addEventListener('resize', onResize);
         },
 
         enableWindowResize: function (windowEl, shouldResizeCanvas) {

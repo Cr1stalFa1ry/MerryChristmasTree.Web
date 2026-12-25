@@ -143,6 +143,15 @@ public sealed class TreeEngine
             HoverRow,
             verticalShift);
 
+        // 6.7. Прыгающий маскот (Санта-Клаус) внизу на сугробе у ёлки
+        SantaMascotRenderer.Render(
+            Buffer,
+            Ground.GetSurfaceY,
+            State.GlobalTime,
+            HoverCol,
+            HoverRow,
+            State.IsMobileMode);
+
         // 7. Упаковка буфера в байтовый массив (8 байт на ячейку: char_lo, char_hi, fg_r, fg_g, fg_b, bg_r, bg_g, bg_b)
         int total = Width * Height;
         var chars = Buffer.Chars;
@@ -198,13 +207,21 @@ public sealed class TreeEngine
     {
         HoverCol = col;
         HoverRow = row;
-        return BannerRenderer.HitTest(col, row) != null;
+        return BannerRenderer.HitTest(col, row) != null || SantaMascotRenderer.HitTest(col, row);
     }
 
     public string? HandleClick(int col, int row)
     {
         string? action = BannerRenderer.HitTest(col, row);
-        if (action == null) return null;
+        if (action == null)
+        {
+            if (SantaMascotRenderer.HitTest(col, row))
+            {
+                SantaMascotRenderer.ToggleLegend(State.GlobalTime);
+                return null;
+            }
+            return null;
+        }
 
         switch (action)
         {

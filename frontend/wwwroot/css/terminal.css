@@ -445,6 +445,7 @@ html, body {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    padding-top: 34px;
     background:
         radial-gradient(circle at 25% 20%, rgba(122, 162, 247, 0.16), transparent 45%),
         radial-gradient(circle at 75% 75%, rgba(46, 204, 113, 0.14), transparent 50%),
@@ -455,13 +456,21 @@ html, body {
 }
 
 .desktop-menubar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 120;
+    height: 34px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 6px 16px;
+    padding: 0 16px;
     background: rgba(15, 21, 38, 0.82);
     backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border-bottom: 1px solid rgba(122, 162, 247, 0.22);
+    font-family: "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace;
     font-size: 12.5px;
     color: #c0caf5;
 }
@@ -505,7 +514,18 @@ html, body {
     align-items: center;
     gap: 8px;
     cursor: pointer;
+    touch-action: none;
     transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.desktop-icon.is-dragging {
+    cursor: grabbing;
+    transition: none;
+    z-index: 60;
+    opacity: 0.9;
+    background: rgba(122, 162, 247, 0.2);
+    border-color: rgba(122, 162, 247, 0.55);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
 }
 
 .crt-viewport:not(.crt-curved) .desktop-icon:hover,
@@ -656,11 +676,29 @@ html, body {
 .textedit-ticks {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    justify-content: flex-start;
+    width: 27px;
+    height: 24px;
     padding: 0 4px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.textedit-ticks.is-short {
+    justify-content: center;
+}
+
+.textedit-ticks-track {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 100%;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
 }
 
 .textedit-tick {
+    flex-shrink: 0;
     width: 3px;
     height: 11px;
     padding: 0;
@@ -668,12 +706,17 @@ html, body {
     border-radius: 2px;
     background: rgba(192, 202, 245, 0.3);
     cursor: pointer;
-    transition: height 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    transition: height 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
 
 .crt-viewport:not(.crt-curved) .textedit-tick:hover,
 .crt-viewport.crt-curved .textedit-tick.crt-hover {
     background: rgba(220, 235, 255, 0.7);
+}
+
+.textedit-tick:disabled {
+    cursor: default;
+    opacity: 0.45;
 }
 
 .textedit-tick.active {
@@ -1855,11 +1898,6 @@ html, body {
     z-index: 1;
 }
 
-.desktop-screen > .desktop-menubar {
-    position: relative;
-    z-index: 50;
-}
-
 /* Desktop Screenitron-style CRT Monitor Overlay & macOS Control Center Menu */
 .crt-viewport {
     position: fixed;
@@ -1899,11 +1937,103 @@ html, body {
     }
 
     .crt-viewport.mode-arcade > .crt-stage {
-        filter: contrast(1.03) saturate(1.08) brightness(1.03);
+        filter: contrast(1.10) saturate(1.28) brightness(1.09);
+        will-change: transform;
     }
 
     .crt-viewport.mode-green > .crt-stage {
-        filter: sepia(1) hue-rotate(78deg) saturate(1.9) contrast(1.04) brightness(1.02);
+        filter: grayscale(0.92) sepia(1) hue-rotate(74deg) saturate(2.75) contrast(1.14) brightness(1.10);
+        will-change: transform;
+    }
+
+    /* Method #2 only in discrete neutral pixels (no glass parallax/diagonal reflection)
+       paired with richer saturated phosphor color glow like method #3. */
+    .crt-viewport.mode-arcade .crt-stage :where(*) {
+        text-shadow:
+            3px 0 0 rgba(220, 232, 248, 0.22),
+            6px 0 0 rgba(210, 224, 242, 0.11),
+            9px 0 0 rgba(200, 216, 236, 0.05),
+            0 0 3px color-mix(in srgb, currentColor 52%, transparent),
+            0 0 11px color-mix(in srgb, currentColor 28%, transparent);
+    }
+
+    .crt-viewport.mode-green .crt-stage :where(*) {
+        text-shadow:
+            3px 0 0 rgba(220, 232, 248, 0.28),
+            6px 0 0 rgba(210, 224, 242, 0.14),
+            9px 0 0 rgba(200, 216, 236, 0.06),
+            0 0 3.5px color-mix(in srgb, currentColor 62%, transparent),
+            0 0 13px color-mix(in srgb, currentColor 34%, transparent);
+    }
+
+    /* Crisp horizontal neutral-pixel signal echoes on desktop ASCII snowflakes */
+    .crt-viewport.mode-arcade .crt-stage .ascii-snowflake {
+        text-shadow:
+            3px 0 0 rgba(220, 232, 248, 0.28),
+            6px 0 0 rgba(210, 224, 242, 0.14),
+            9px 0 0 rgba(200, 216, 236, 0.06),
+            0 0 7px rgba(210, 238, 255, 0.72),
+            0 0 16px rgba(140, 210, 255, 0.36);
+    }
+
+    .crt-viewport.mode-green .crt-stage .ascii-snowflake {
+        text-shadow:
+            3px 0 0 rgba(220, 232, 248, 0.34),
+            6px 0 0 rgba(210, 224, 242, 0.17),
+            9px 0 0 rgba(200, 216, 236, 0.08),
+            0 0 9px rgba(210, 238, 255, 0.82),
+            0 0 18px rgba(160, 230, 255, 0.44);
+    }
+
+    /* Keep macOS window dots and dark-on-light hover buttons crisp without murky dark halos */
+    .crt-viewport.mode-arcade .crt-stage .console-dot,
+    .crt-viewport.mode-green .crt-stage .console-dot,
+    .crt-viewport.mode-arcade .crt-stage .wish-btn:hover,
+    .crt-viewport.mode-arcade .crt-stage .wish-btn.crt-hover,
+    .crt-viewport.mode-arcade .crt-stage .wish-offer-btn:hover,
+    .crt-viewport.mode-arcade .crt-stage .wish-offer-btn.crt-hover,
+    .crt-viewport.mode-arcade .crt-stage .textedit-page-btn:hover:not(:disabled),
+    .crt-viewport.mode-arcade .crt-stage .textedit-page-btn.crt-hover:not(:disabled),
+    .crt-viewport.mode-green .crt-stage .wish-btn:hover,
+    .crt-viewport.mode-green .crt-stage .wish-btn.crt-hover,
+    .crt-viewport.mode-green .crt-stage .wish-offer-btn:hover,
+    .crt-viewport.mode-green .crt-stage .wish-offer-btn.crt-hover,
+    .crt-viewport.mode-green .crt-stage .textedit-page-btn:hover:not(:disabled),
+    .crt-viewport.mode-green .crt-stage .textedit-page-btn.crt-hover:not(:disabled) {
+        text-shadow: none;
+    }
+
+    /* Pure horizontal neutral-pixel signal echoes on windows, icons & blinking cursor */
+    .crt-viewport.mode-arcade .console-window,
+    .crt-viewport.mode-arcade .textedit-window,
+    .crt-viewport.mode-arcade .app-container.windowed,
+    .crt-viewport.mode-green .console-window,
+    .crt-viewport.mode-green .textedit-window,
+    .crt-viewport.mode-green .app-container.windowed {
+        box-shadow:
+            3px 0 0 -1px rgba(220, 232, 248, 0.22),
+            6px 0 0 -1px rgba(210, 224, 242, 0.11),
+            9px 0 0 -1px rgba(200, 216, 236, 0.05),
+            0 0 18px rgba(122, 162, 247, 0.22),
+            inset 0 0 22px rgba(122, 162, 247, 0.06),
+            0 22px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .crt-viewport.mode-arcade .desktop-icon-glyph,
+    .crt-viewport.mode-green .desktop-icon-glyph {
+        filter:
+            drop-shadow(3px 0 0 rgba(220, 232, 248, 0.24))
+            drop-shadow(6px 0 0 rgba(210, 224, 242, 0.12))
+            drop-shadow(0 0 7px rgba(210, 235, 255, 0.44));
+    }
+
+    .crt-viewport.mode-arcade .console-cursor,
+    .crt-viewport.mode-green .console-cursor {
+        box-shadow:
+            3px 0 0 rgba(220, 232, 248, 0.28),
+            6px 0 0 rgba(210, 224, 242, 0.13),
+            0 0 7px #ffd700,
+            0 0 16px rgba(255, 215, 0, 0.48);
     }
 }
 
@@ -1951,6 +2081,49 @@ html, body {
     border-radius: 50%;
     background: #78ffa0;
     box-shadow: 0 0 6px rgba(120, 255, 160, 0.9);
+}
+
+.desktop-cc-hint {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: -2px;
+    z-index: 210;
+    padding: 7px 11px;
+    border-radius: 9px;
+    background: rgba(15, 21, 36, 0.94);
+    border: 1px solid rgba(122, 162, 247, 0.45);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+    color: #e2e8f0;
+    font-family: "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace;
+    font-size: 11.5px;
+    white-space: nowrap;
+    pointer-events: none;
+    cursor: default;
+    animation: crtHintIn 0.32s ease 0.8s both;
+}
+
+.desktop-cc-hint::before {
+    content: "";
+    position: absolute;
+    top: -5px;
+    right: 10px;
+    width: 8px;
+    height: 8px;
+    background: rgba(15, 21, 36, 0.94);
+    border-left: 1px solid rgba(122, 162, 247, 0.45);
+    border-top: 1px solid rgba(122, 162, 247, 0.45);
+    transform: rotate(45deg);
+}
+
+@keyframes crtHintIn {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .desktop-cc-popover {
@@ -2096,7 +2269,7 @@ html, body {
 
 .screenitron-scanlines,
 .screenitron-grille,
-.screenitron-sweep,
+.screenitron-flicker,
 .screenitron-glass,
 .screenitron-vignette {
     position: absolute;
@@ -2104,50 +2277,50 @@ html, body {
     pointer-events: none;
 }
 
-/* Subtle horizontal CRT raster scanlines (keeps text crisp and readable) */
+/* Clearly visible 6px CRT raster scanlines softened so glyphs stay crisp and readable */
 .screenitron-scanlines {
     background: repeating-linear-gradient(
         to bottom,
-        rgba(0, 0, 0, 0) 0px,
-        rgba(0, 0, 0, 0) 2px,
-        rgba(0, 0, 0, 0.10) 2px,
-        rgba(0, 0, 0, 0.10) 3px,
-        rgba(0, 0, 0, 0) 3px,
-        rgba(0, 0, 0, 0) 4px
+        rgba(255, 255, 255, 0.025) 0px,
+        rgba(0, 0, 0, 0) 1.5px,
+        rgba(0, 0, 0, 0.04) 3px,
+        rgba(0, 0, 0, 0.20) 4.5px,
+        rgba(0, 0, 0, 0.14) 6px
     );
+    will-change: transform, opacity;
 }
 
-/* Light RGB aperture grille / shadow mask */
+/* Chunkier 9x6px soft RGB shadow-mask / slot-mask phosphor triads balanced for readability */
 .screenitron-grille {
-    background: repeating-linear-gradient(
-        to right,
-        rgba(255, 0, 0, 0.04) 0px,
-        rgba(255, 0, 0, 0.04) 1px,
-        rgba(0, 255, 0, 0.035) 1px,
-        rgba(0, 255, 0, 0.035) 2px,
-        rgba(0, 110, 255, 0.045) 2px,
-        rgba(0, 110, 255, 0.045) 3px
-    );
-    opacity: 0.2;
+    background-image:
+        repeating-linear-gradient(
+            to right,
+            rgba(255, 38, 38, 0.04) 0px,
+            rgba(255, 38, 38, 0.24) 1.5px,
+            rgba(255, 38, 38, 0.04) 3px,
+            rgba(38, 255, 85, 0.04) 3px,
+            rgba(38, 255, 85, 0.22) 4.5px,
+            rgba(38, 255, 85, 0.04) 6px,
+            rgba(50, 130, 255, 0.04) 6px,
+            rgba(50, 130, 255, 0.26) 7.5px,
+            rgba(50, 130, 255, 0.04) 9px
+        ),
+        repeating-linear-gradient(
+            to bottom,
+            rgba(0, 0, 0, 0.16) 0px,
+            rgba(0, 0, 0, 0.0) 1.8px,
+            rgba(0, 0, 0, 0.0) 4.0px,
+            rgba(0, 0, 0, 0.18) 6px
+        );
+    background-size: 9px 100%, 100% 6px;
+    opacity: 0.34;
 }
 
-/* Slow refresh-bar sweep like a real cathode ray beam */
-.screenitron-sweep {
-    background: linear-gradient(
-        to bottom,
-        transparent 0%,
-        rgba(255, 255, 255, 0.035) 48%,
-        rgba(255, 255, 255, 0.075) 50%,
-        rgba(255, 255, 255, 0.03) 52%,
-        transparent 100%
-    );
-    height: 18vh;
-    animation: screenitronSweep 7.5s linear infinite;
-}
-
-@keyframes screenitronSweep {
-    0% { transform: translateY(-20vh); }
-    100% { transform: translateY(120vh); }
+/* Authentic CRT luminance flicker / voltage-sag overlay (driven per frame by JS) */
+.screenitron-flicker {
+    background: #000000;
+    opacity: 0;
+    will-change: opacity;
 }
 
 /* Curved CRT tube glass sheen (without edge darkening) */
@@ -2162,21 +2335,22 @@ html, body {
     box-shadow: none;
 }
 
-.screenitron-inner-fx.mode-arcade {
-    animation: screenitronFlicker 0.14s infinite alternate;
-}
-
+/* Monochrome P1/P31 phosphor terminal: 6px scanlines + 4px phosphor cell grain (no RGB stripes) */
 .screenitron-inner-fx.mode-green .screenitron-scanlines {
-    opacity: 0.75;
+    opacity: 0.84;
 }
 
 .screenitron-inner-fx.mode-green .screenitron-grille {
-    opacity: 0.12;
-}
-
-@keyframes screenitronFlicker {
-    0% { opacity: 0.97; }
-    100% { opacity: 1; }
+    background-image:
+        repeating-linear-gradient(
+            to right,
+            rgba(255, 255, 255, 0.06) 0px,
+            rgba(255, 255, 255, 0.06) 2.5px,
+            rgba(0, 0, 0, 0.16) 2.5px,
+            rgba(0, 0, 0, 0.16) 4px
+        );
+    background-size: 4px 100%;
+    opacity: 0.26;
 }
 
 .ascii-snowflake {

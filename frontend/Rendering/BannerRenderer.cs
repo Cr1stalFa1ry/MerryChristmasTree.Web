@@ -73,8 +73,6 @@ public static class BannerRenderer
         segments.Add(new Segment("[+]", "snow_plus"));
         segments.Add(new Segment("[-]Snow", "snow_minus"));
         segments.Add(new Segment(" ", null, IsGap: true));
-        segments.Add(new Segment("[C]RT", "crt", IsActive: isCrtActive));
-        segments.Add(new Segment(" ", null, IsGap: true));
         segments.Add(new Segment("[F]ull", "fullscreen"));
         segments.Add(new Segment(" ", null, IsGap: true));
         segments.Add(new Segment("[H]ide", "hud"));
@@ -97,8 +95,6 @@ public static class BannerRenderer
             segments.Add(new Segment(" ", null, IsGap: true));
             segments.Add(new Segment("[+]", "snow_plus"));
             segments.Add(new Segment("[-]", "snow_minus"));
-            segments.Add(new Segment(" ", null, IsGap: true));
-            segments.Add(new Segment("[C]", "crt", IsActive: isCrtActive));
             segments.Add(new Segment(" ", null, IsGap: true));
             segments.Add(new Segment("[F]", "fullscreen"));
             segments.Add(new Segment(" ", null, IsGap: true));
