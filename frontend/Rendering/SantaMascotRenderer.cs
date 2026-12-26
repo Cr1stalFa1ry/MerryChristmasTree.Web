@@ -291,7 +291,7 @@ public static class SantaMascotRenderer
 
             cx = Math.Clamp((int)Math.Round(leftEdge + span * ((_mobileWalkPos + 1f) * 0.5f)), 6, width - 7);
             // Walk across the flat open foreground snow pocket below the tree gifts and safely above the mobile dock
-            groundY = Math.Clamp(height - 6, 12, height - 4);
+            groundY = Math.Clamp(height - 9, 12, height - 6);
             maxJumpRows = 2.0f;
             isBehindTree = false;
             isDeepBehindTree = false;
